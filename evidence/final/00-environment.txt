@@ -1,0 +1,40 @@
+commit: 9760d1718edf03d000b053340619382217128c02
+date:   2026-12-07T14:17:54Z (UTC)
+cwd:    submission root
+
+# Working tree must be clean so every result refers to the commit above:
+$ git status --short
+?? evidence/final/
+(end of status)
+
+$ git tag --points-at HEAD
+[exit 0]
+
+$ go version
+go version go1.27.1 windows/amd64
+[exit 0]
+
+$ go env GOOS GOARCH CGO_ENABLED CC GOMOD
+windows
+amd64
+0
+gcc
+NUL
+[exit 0]
+
+$ gcc --version
+source/scripts/evidence/final.sh: line 21: gcc: command not found
+
+$ docker version --format client {{.Client.Version}} / server {{.Server.Version}} ({{.Server.Os}}/{{.Server.Arch}})
+client 29.9.3 / server 29.9.3 (linux/amd64)
+[exit 0]
+
+$ docker compose version
+Docker Compose version v5.7.1
+[exit 0]
+
+$ docker image inspect --format {{json .RepoDigests}} public.ecr.aws/docker/library/golang:1.27.3-bookworm public.ecr.aws/docker/library/debian:bookworm-slim
+["public.ecr.aws/docker/library/golang@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0"]
+Error response from daemon: No such image: public.ecr.aws/docker/library/debian:bookworm-slim
+[exit 1]
+

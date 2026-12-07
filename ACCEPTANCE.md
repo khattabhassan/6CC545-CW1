@@ -1,0 +1,63 @@
+# CW2 acceptance evidence matrix
+
+Student number: [STUDENT NUMBER]
+
+Repository: see `repository.txt` (it must be private, with teaching-team access).
+
+Final commit and tag: every result below was produced from code commit `9760d1718edf03d000b053340619382217128c02`.
+Tag `final-cw2` is the next commit: it adds only this matrix, `repository.txt`, the
+`evidence/final/` outputs and two planning documents. It changes no source, build or
+deployment file (`git diff --stat 9760d1718edf03d000b053340619382217128c02 final-cw2`).
+
+Run date and environment: 2026-12-07 14:17-14:24 UTC.
+* Host: Windows 11 amd64, go1.27.1, no gcc.
+* Race runs: go1.27.3 linux/amd64 in `golang:1.27.3-bookworm`.
+* Docker Desktop and Compose v2. Versions and image digests are in
+  `evidence/final/00-environment.txt`.
+
+Reproduce: `sh source/scripts/evidence/final.sh` from the submission root (see `RUNBOOK.md`).
+
+| ID | What was demonstrated | Status | Evidence path |
+|---|---|---|---|
+| CW2-RT0 | CW1 build, REST/state (health, status, bounded JSON 400, registry 201/409/400), bounded TCP and UDP messaging (accepted acks, refused dial), gRPC `ListFiles` via `/v1/remote-files` (200, 404, 503 when the peer stopped) on the real `cmd/node`; every CW1 package test passes | Pass | `evidence/final/03-rt0-cw1-live.txt`, `01-release-checks-host.txt` |
+| CW2-AT1 | Two subscribers both receive; a slow subscriber drops newest without blocking publication or the other subscriber; cancel/close are idempotent and concurrent-safe; bounded forwarding; two-node notification through the application | Pass | `01-release-checks-host.txt` and `02-race-linux.txt` (`internal/events`: TestTwoSubscribersAndTopics, TestSlowSubscriberDropsNewest, TestPublishCancelCloseConcurrent, TestForwardRetriesThenDrops; `internal/app`: TestEventsTwoNodesThroughApplication); live `live-security/05-peer-mtls.txt` |
+| CW2-AT2 | Unsafe names and oversize rejected; concurrent readers and writers see complete versions; size and SHA-256 verified; a failed write keeps the old version; recovery removes temps; race-free in the executed paths | Pass | `internal/storage` tests in `01` and `02-race-linux.txt`; live 422 in `live-sync/04-conflicts.txt`; no `.tmp-*` file in `live-sync/05-failure-recovery.txt` |
+| CW2-AT3 | `compose.secure.yaml` validates and starts three healthy, distinct real nodes on the private `peers` network; only the API port is published, on 127.0.0.1 | Pass | `live-security/03-secure-up.txt`, `live-sync/02-membership.txt` |
+| CW2-AT4 | Writer PUT 201, reader GET 200; 401 for missing, malformed, expired, wrong-audience and wrong-issuer tokens and for unknown routes; reader PUT 403; plain HTTP 400; untrusted client refused; peer listener refuses a client without a certificate; startup refused for incomplete security or a wrong certificate. Verification stays on throughout (no `-k`) | Pass | `live-security/04-api-authz.txt`, `05-peer-mtls.txt`, `06-failures-and-shutdown.txt`; Secure* tests in `live-security/02-tests.txt` |
+| CW2-AT5 | Full membership from a seed ring; the stopped node-b expires after the 4 s TTL on A and C; node-b restarts with incarnation 2 and is re-accepted; restored watermarks; replay, identity mismatch and oversize rejected (integration test) | Pass | `live-sync/02-membership.txt`, `05-failure-recovery.txt`; TestAnnounceReplayIdentityAndRestart in `live-sync/01-tests.txt` |
+| CW2-AT6 | mTLS fetch pinned to the peer identity; size and hash verified before commit; identical (version, writer, sha256) on all nodes; repeated decision stable across rounds; a later write wins everywhere; corrupt transfer and equivocation rejected | Pass | `live-sync/03-transfer.txt`, `04-conflicts.txt`; TestSyncRejectsCorruptTransferAndKeepsOldVersion, TestSyncQuarantinesEquivocation, TestSyncRacesLocalWriteAndReverseOrder |
+| CW2-AT7 | Peer down: 504/503 within `NODE_TIMEOUT` and sync backoff; integrity 422; auth 401/403; malformed announcements 400; a stop under upload load took 2.09 s (bound 10 s, exit 0); no partial files; a cancelled transfer keeps the committed file; corrupt state fails closed | Pass | `live-sync/05-failure-recovery.txt`, `live-security/06-failures-and-shutdown.txt`; TestSyncCancelDuringTransferKeepsCommittedFile, TestDurableStateFailsClosed |
+
+## Detailed notes and limits
+
+* **Race detector.**
+  * `go test -race` cannot run on the Windows host. `01` records the
+    error, and it is **not** counted as a race result.
+  * `02-race-linux.txt` runs `-race` with and without `-tags acceptance`
+    over the whole module.
+  * "No race detected" covers only the interleavings that ran.
+* **Untracked files.** `git status` in `00` shows only
+  `evidence/final/`, which is the run's own output directory.
+* **Conflicts (AT6).** In the live run node-c's write received version 2:
+  node-c had already observed node-b's version 1. So the live run shows the
+  version rule. The equal-version writer tie-break is shown by
+  TestThreeNodesMembershipTransferAndConflict and the `syncstate` tests.
+* **Live replay (AT5).** A live replay needs a hand-crafted mTLS request on
+  the unpublished peer network. It is covered by the integration test that
+  uses real nodes and real certificates.
+* **Slow consumer (AT7).** Covered at bus level (AT1 tests). The live
+  deployment's queues never filled in these runs.
+* **Windows curl.** It needs `--ssl-no-revoke` (Schannel; the lab CA has
+  no CRL). Chain and hostname verification remain on.
+* **Earlier fixes.** Weekly failures and their repairs are kept in
+  `evidence/week08/before-fix/` and `evidence/week10/before-fix/`, and
+  explained in `source/docs/implementation-log.md`.
+
+## Coverage checks
+
+- [x] Results refer to the recorded final commit.
+- [x] Ordinary, acceptance-tag and race results are separate files.
+- [x] Live three-node behaviour is evidenced separately from package tests.
+- [x] Negative cases include an interpretation of the rejection.
+- [x] No private key or bearer token is exposed. Paths are repository-relative, except the Docker mount line in `02`, which shows the host checkout path.
+- [x] No check is blocked, except host `-race`, which is replaced by the Linux run.

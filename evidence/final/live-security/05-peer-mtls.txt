@@ -1,0 +1,40 @@
+commit: 9760d1718edf03d000b053340619382217128c02
+date:   2026-12-07T14:20:33Z (UTC)
+cwd:    submission root
+
+# Week 6 notification A->B over mutual TLS (peer listener 9444), seen on B:
+$ curl <reader> -H Authorization: Bearer <token> https://localhost:8442/v1/events
+{"node_id":"node-b","bus":{"subscribers":6,"published":2,"delivered":2,"dropped":0,"closed":false},"counter_consumer_total":0,"forward_sent":0,"forward_dropped":0,"inbound_accepted":1,"inbound_duplicates_ignored":0,"recent":["2026-12-07T14:20:32Z event node=node-b source=peer kind=peer.file.added id=node-a-1 origin=node-a name=week09.txt","2026-12-07T14:20:32Z event node=node-b source=sync kind=file.synced id=node-b-1 origin=node-b name=week09.txt"],"policy":"bounded queue 64 per subscriber, drop-newest, in-memory at-most-once"}
+
+[HTTP 200]
+
+# Week 5 gRPC metadata over mutual TLS, both directions, identity-checked:
+$ curl <reader> -H Authorization: Bearer <token> https://localhost:8442/v1/remote-files?peer_id=node-a
+{"node_id":"node-a","files":[{"name":"week09.txt","size":31,"sha256":"ab70546ab84eb6a023134e322df199979ee85149e2fe5bb30f1360d0f3bb3d97","modified_unix":0}]}
+
+[HTTP 200]
+
+$ curl <reader> -H Authorization: Bearer <token> https://localhost:8441/v1/remote-files?peer_id=node-b
+{"node_id":"node-b","files":[{"name":"week09.txt","size":31,"sha256":"ab70546ab84eb6a023134e322df199979ee85149e2fe5bb30f1360d0f3bb3d97","modified_unix":0}]}
+
+[HTTP 200]
+
+# The real peer endpoint refuses a client WITHOUT a certificate (probe trusts the CA but has no client cert):
+$ docker compose -f compose.secure.yaml exec -T node-a /app/probe -url https://node-b:9444/v1/peer/files/week09.txt -ca /run/secrets/ca.crt
+Get "https://node-b:9444/v1/peer/files/week09.txt": remote error: tls: certificate required
+[exit 1]
+
+# ...and records the refused handshake:
+node-b-1  | peer-https 2026/12/07 14:20:35 http: TLS handshake error from 172.18.0.2:54462: tls: client didn't provide a certificate
+
+# A JWT does not open the peer listener either (it is not published to the host):
+$ curl https://localhost:9444/ (host)
+curl: (7) Failed to connect to localhost:9444 after 17 ms: Could not connect to server
+
+# No token or private key material in any node log (count of JWT-shaped strings):
+$ docker compose logs | grep -c 'eyJ'
+0
+
+$ docker compose logs | grep -c 'PRIVATE KEY'
+0
+

@@ -1,0 +1,88 @@
+commit: 9760d1718edf03d000b053340619382217128c02
+date:   2026-12-07T14:19:05Z (UTC)
+cwd:    submission root
+
+# Two CW1-style nodes (SECURITY_MODE=off, loopback only), the real cmd/node binary
+## Week 1-2: health and REST state
+$ curl http://127.0.0.1:8081/healthz
+{"node_id":"node-a","status":"ok"}
+
+[HTTP 200]
+
+$ curl http://127.0.0.1:8081/v1/status
+{"status":"healthy"}
+
+[HTTP 200]
+
+$ curl -X POST -H Content-Type: application/json --data {"bad json http://127.0.0.1:8081/v1/peers
+{"error":"invalid_json"}
+
+[HTTP 400]
+
+## Week 3: registry
+$ curl -X POST -H Content-Type: application/json --data {"id":"node-b","http_address":"127.0.0.1:8082","grpc_address":"127.0.0.1:9092","status":"unknown"} http://127.0.0.1:8081/v1/peers
+{"id":"node-b","http_address":"127.0.0.1:8082","grpc_address":"127.0.0.1:9092","status":"unknown"}
+
+[HTTP 201]
+
+$ curl -X POST -H Content-Type: application/json --data {"id":"node-b","http_address":"127.0.0.1:8082","grpc_address":"127.0.0.1:9092","status":"unknown"} http://127.0.0.1:8081/v1/peers
+{"error":"duplicate_peer"}
+
+[HTTP 409]
+
+$ curl -X POST -H Content-Type: application/json --data {"id":"evil","http_address":"10.0.0.5:80","grpc_address":"10.0.0.5:9090","status":"unknown"} http://127.0.0.1:8081/v1/peers
+{"error":"invalid_peer"}
+
+[HTTP 400]
+
+$ curl http://127.0.0.1:8081/v1/peers
+[{"id":"node-b","http_address":"127.0.0.1:8082","grpc_address":"127.0.0.1:9092","status":"unknown"}]
+
+[HTTP 200]
+
+## Week 4: bounded TCP and UDP messaging (A -> B)
+$ source/bin/ipcclient -network tcp -target 127.0.0.1:7002 -id node-a -request rt0-tcp -text hello over tcp
+{"version":1,"request_id":"rt0-tcp","receiver":"node-b","accepted":true}
+[exit 0]
+
+$ source/bin/ipcclient -network udp -target 127.0.0.1:7102 -id node-a -request rt0-udp -text hello over udp
+{"version":1,"request_id":"rt0-udp","receiver":"node-b","accepted":true}
+[exit 0]
+
+$ source/bin/ipcclient -network tcp -target 127.0.0.1:7999 -id node-a -request rt0-down -text nobody listens -timeout 1s
+tcp dial: dial tcp 127.0.0.1:7999: connectex: No connection could be made because the target machine actively refused it.
+[exit 1]
+
+$ curl http://127.0.0.1:8082/v1/messages
+[{"version":1,"request_id":"rt0-tcp","node_id":"node-a","text":"hello over tcp"},{"version":1,"request_id":"rt0-udp","node_id":"node-a","text":"hello over udp"}]
+
+[HTTP 200]
+
+## Week 5: gRPC ListFiles through /v1/remote-files
+$ curl -X PUT -H X-Content-SHA256: d69b649cba837fca73798883b2557c4179783d47f6276beea4c9e91a985e3ef0 --data-binary @source/data/rt0/f.txt http://127.0.0.1:8082/v1/files/rt0.txt
+{"event":{"delivered":2,"dropped":0,"id":"node-b-1","kind":"file.added"},"file":{"name":"rt0.txt","size":9,"sha256":"d69b649cba837fca73798883b2557c4179783d47f6276beea4c9e91a985e3ef0","modified_unix":0}}
+
+[HTTP 201]
+
+$ curl http://127.0.0.1:8081/v1/remote-files?peer_id=node-b
+{"node_id":"node-b","files":[{"name":"rt0.txt","size":9,"sha256":"d69b649cba837fca73798883b2557c4179783d47f6276beea4c9e91a985e3ef0","modified_unix":0}]}
+
+[HTTP 200]
+
+$ curl http://127.0.0.1:8081/v1/remote-files?peer_id=node-z
+{"error":"peer_not_found"}
+
+[HTTP 404]
+
+## peer stopped: bounded failure
+$ curl http://127.0.0.1:8081/v1/remote-files?peer_id=node-b
+{"error":"peer_unavailable"}
+
+[HTTP 503]
+
+## node logs
+2026/12/07 16:19:05 node=node-a storage recovered=0 temps_removed=0 skipped=0
+2026/12/07 16:19:05 node=node-a http=127.0.0.1:8081 ready (loopback teaching service; no authentication)
+2026/12/07 16:19:05 node=node-b storage recovered=0 temps_removed=0 skipped=0
+2026/12/07 16:19:05 node=node-b http=127.0.0.1:8082 ready (loopback teaching service; no authentication)
+2026/12/07 16:19:06 event node=node-b source=local kind=file.added id=node-b-1 origin=node-b name=rt0.txt

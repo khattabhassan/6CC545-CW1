@@ -1,0 +1,6 @@
+Repository: https://github.com/khattabhassan/6CC545-CW1
+Final tag: final-cw2
+Code commit under test (all evidence/final results): 9760d1718edf03d000b053340619382217128c02
+Final-cw2 commit: the commit tagged final-cw2 (adds evidence and documentation only on top of 9760d1718edf03d000b053340619382217128c02)
+Weekly checkpoints: week06 week07 week08 week09 week10 (CW1 submission: final-cw1, unchanged)
+Student number: [STUDENT NUMBER]
