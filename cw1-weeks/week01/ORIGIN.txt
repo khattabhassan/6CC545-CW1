@@ -1,0 +1,1 @@
+final-cw1 (source/ root, the Week 1 tree; the stale week02-05 snapshot folders are not copied)

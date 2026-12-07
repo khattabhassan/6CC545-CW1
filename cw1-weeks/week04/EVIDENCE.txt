@@ -1,0 +1,44 @@
+CW1 week04, fixed and runnable. Repository HEAD when run (before this folder was committed): c6d1e542c03c952d81fe6137a4326fe520eb54c7
+Source of this folder: f4e9d57 CW2 repair: merge Week 4 TCP/UDP framing and IPC services
+date: 2026-12-07T15:05:47Z (UTC); go version go1.27.1 windows/amd64
+
+# 1. Build, vet and the full test suite of this week
+$ go build ./...
+[exit 0]
+
+$ go vet ./...
+[exit 0]
+
+$ sh -c go test -count=1 ./... 2>&1 | grep -v 'no test files'
+ok  	example.edu/6cc545/cw1/examples/firstfunction	0.265s
+ok  	example.edu/6cc545/cw1/internal/app	0.296s
+ok  	example.edu/6cc545/cw1/internal/config	0.179s
+ok  	example.edu/6cc545/cw1/internal/httpapi	0.220s
+ok  	example.edu/6cc545/cw1/internal/ipc	0.773s
+ok  	example.edu/6cc545/cw1/internal/model	0.290s
+ok  	example.edu/6cc545/cw1/internal/state	0.243s
+[exit 0]
+
+# 2. The real node starts and answers
+$ bin/node -id node-b -http 127.0.0.1:18082 -tcp 127.0.0.1:17002 -udp 127.0.0.1:17102  (background, log below)
+$ /tmp/tmp.RP99HdvtRw/ipcclient -network tcp -target 127.0.0.1:17002 -id node-a -request w4-tcp -text hello over tcp
+{"version":1,"request_id":"w4-tcp","receiver":"node-b","accepted":true}
+[exit 0]
+
+$ /tmp/tmp.RP99HdvtRw/ipcclient -network udp -target 127.0.0.1:17102 -id node-a -request w4-udp -text hello over udp
+{"version":1,"request_id":"w4-udp","receiver":"node-b","accepted":true}
+[exit 0]
+
+# Refused dial (nothing listens on 17999) is a bounded error, not a hang:
+$ /tmp/tmp.RP99HdvtRw/ipcclient -network tcp -target 127.0.0.1:17999 -id node-a -request w4-down -text nobody -timeout 1s
+tcp dial: dial tcp 127.0.0.1:17999: connectex: No connection could be made because the target machine actively refused it.
+[exit 1]
+
+$ curl http://127.0.0.1:18082/v1/messages
+[{"version":1,"request_id":"w4-tcp","node_id":"node-a","text":"hello over tcp"},{"version":1,"request_id":"w4-udp","node_id":"node-a","text":"hello over udp"}]
+
+[HTTP 200]
+
+--- b log ---
+2026/12/07 17:06:25 node=node-b http=127.0.0.1:18082 ready (loopback teaching service; no authentication)
+
