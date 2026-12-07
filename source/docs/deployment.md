@@ -99,6 +99,52 @@ docker compose -f compose.secure.yaml down
 | 9443 | no | gRPC metadata | mutual TLS + identity binding |
 | 9444 | no | peer events and file content | mutual TLS + identity |
 
+### Final deployment diagram (Weeks 9 and 10)
+
+```
+  host (developer / marker)                 curl --cacert secrets/ca.crt + JWT
+       |                  |                  |
+  127.0.0.1:8441     127.0.0.1:8442     127.0.0.1:8443    <- the only published ports
+       |                  |                  |
++------v---------+ +------v---------+ +------v---------+
+| node-a         | | node-b         | | node-c         |   same image, user 65532,
+| 8443 HTTPS API | | 8443 HTTPS API | | 8443 HTTPS API |   read-only root, tmpfs /tmp
+|  TLS + JWT     | |  TLS + JWT     | |  TLS + JWT     |
+| 9443 gRPC mTLS | | 9443 gRPC mTLS | | 9443 gRPC mTLS |
+| 9444 peer mTLS | | 9444 peer mTLS | | 9444 peer mTLS |
+|  events        | |  events        | |  events        |
+|  gossip        | |  gossip        | |  gossip        |
+|  catalog/files | |  catalog/files | |  catalog/files |
+| event bus      | | event bus      | | event bus      |
+| store /data    | | store /data    | | store /data    |
++---+---------+--+ +---+---------+--+ +---+---------+--+
+    |         |        |         |        |         |
+    |  ===== private "peers" bridge (9443, 9444 only, mTLS both ways) =====
+    |                  |                  |
+ volume data-a     volume data-b     volume data-c          (never shared)
+ files/ + state/   files/ + state/   files/ + state/        (state = incarnation,
+                                                             watermarks, versions)
+
+ /run/secrets (read-only, per node): ca.crt, jwt.key, own server.crt/.key
+ The CA private key stays on the host and is never mounted.
+
+ Bootstrap seeds only (a ring): node-a -> node-b -> node-c -> node-a.
+ After the first gossip rounds every node knows both others, authenticated by
+ certificate identity and ALLOWED_PEERS. There is no coordinator or leader.
+```
+
+Data paths across the bridge:
+
+* **Events:** `file.added` on one node's bus -> forwarder -> `POST /v1/peer/events`
+  (9444, mTLS) -> the peer's bus as `peer.file.added`.
+* **Membership:** every `GOSSIP_INTERVAL` each node sends its membership view (over mTLS) to
+  `POST /v1/peer/announce`; a member not heard from for `PEER_TTL` expires.
+* **Sync:** every `SYNC_INTERVAL` (or at once after a notice) a bounded worker
+  pool reads each peer's `/v1/peer/catalog`, fetches newer versions with an
+  identity-pinned client, checks size and SHA-256, then commits by rename.
+* **Metadata:** `/v1/remote-files` asks a peer over gRPC 9443 (mTLS; the
+  requester ID must match the client certificate).
+
 Secrets are Docker file secrets mounted read-only at `/run/secrets/`. The CA
 private key is never mounted. The healthcheck is
 `/app/probe -url https://localhost:8443/healthz -ca /run/secrets/ca.crt`

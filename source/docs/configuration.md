@@ -21,6 +21,7 @@ half-configured.
 | `-import-dir` | `IMPORT_DIR` | empty | Synthetic files imported through the verified `Put` path at startup. |
 | `-timeout` | `NODE_TIMEOUT` | `2s` | Per network operation, 0 < t <= 30s. Also the HTTP and gRPC shutdown bound. |
 | `-seed` | none | | Rejected since Week 7 (metadata without content). |
+| `-demo-slow-consumer` | `DEMO_SLOW_CONSUMER` | `0` (off) | Week 6 demonstration only, 0 to 5s. Adds a third `file.added` subscriber that waits this long per event, so its 64-slot queue fills and drops the newest events on a live node. `compose.secure.yaml` passes it to node-a from the host environment. |
 
 ### Week 9 security settings
 

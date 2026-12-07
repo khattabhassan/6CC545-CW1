@@ -129,3 +129,18 @@ func TestSecurityModeFailsClosed(t *testing.T) {
 		t.Error("peer listener accepted with SECURITY_MODE=off")
 	}
 }
+
+func TestDemoSlowConsumerBounds(t *testing.T) {
+	c, err := ParseEnv(nil, io.Discard, env(map[string]string{"DEMO_SLOW_CONSUMER": "2s"}))
+	if err != nil || c.DemoSlowConsumer != 2*time.Second {
+		t.Fatalf("2s: %v %v", c.DemoSlowConsumer, err)
+	}
+	if c, err := ParseEnv(nil, io.Discard, env(nil)); err != nil || c.DemoSlowConsumer != 0 {
+		t.Fatalf("default must be off: %v %v", c.DemoSlowConsumer, err)
+	}
+	for _, bad := range []string{"6s", "-1s", "soon"} {
+		if _, err := ParseEnv(nil, io.Discard, env(map[string]string{"DEMO_SLOW_CONSUMER": bad})); err == nil {
+			t.Fatalf("%s accepted", bad)
+		}
+	}
+}

@@ -54,6 +54,11 @@ type eventHub struct {
 	// accepted, so Week 10 sync can reconcile at once instead of waiting.
 	notices chan struct{}
 
+	// Optional Week 6 demonstration subscriber (DEMO_SLOW_CONSUMER).
+	slowDelay    time.Duration
+	slowReceived atomic.Uint64
+
+	ctx    context.Context
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 	once   sync.Once
@@ -71,7 +76,7 @@ func newEventHub(ctx context.Context, nodeID string, peers []string, send SendEv
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	h := &eventHub{bus: bus, nodeID: nodeID, cancel: cancel, seen: make(map[string]struct{}), notices: make(chan struct{}, 1)}
+	h := &eventHub{bus: bus, nodeID: nodeID, ctx: ctx, cancel: cancel, seen: make(map[string]struct{}), notices: make(chan struct{}, 1)}
 
 	// Subscribe both consumers BEFORE anything can publish.
 	counterSub, err := bus.Subscribe(TopicFileAdded)
@@ -125,6 +130,33 @@ func newEventHub(ctx context.Context, nodeID string, peers []string, send SendEv
 		}()
 	}
 	return h, nil
+}
+
+// AddSlowConsumer subscribes a deliberately slow file.added consumer that
+// waits delay per event. It exists only to show live that a full queue drops
+// the newest event for that subscriber alone, while publication and the other
+// consumers carry on. It must be called before the node starts serving. The
+// wait ends at once when the hub stops, so shutdown stays bounded.
+func (h *eventHub) AddSlowConsumer(delay time.Duration) error {
+	if delay <= 0 {
+		return nil
+	}
+	sub, err := h.bus.Subscribe(TopicFileAdded)
+	if err != nil {
+		return err
+	}
+	h.slowDelay = delay
+	h.consume(h.ctx, sub, func(events.Event) {
+		h.slowReceived.Add(1)
+		t := time.NewTimer(delay)
+		defer t.Stop()
+		select {
+		case <-t.C:
+		case <-h.ctx.Done():
+		}
+	})
+	log.Printf("event demo node=%s slow_consumer=on delay=%s queue=%d", h.nodeID, delay, eventQueue)
+	return nil
 }
 
 // consume runs one consumer until its subscription closes or ctx ends.
@@ -235,6 +267,15 @@ type EventStats struct {
 	InboundIgnored  uint64       `json:"inbound_duplicates_ignored"`
 	Recent          []string     `json:"recent"`
 	Policy          string       `json:"policy"`
+	// Present only when DEMO_SLOW_CONSUMER is set.
+	SlowConsumer *SlowConsumerStats `json:"slow_consumer,omitempty"`
+}
+
+// SlowConsumerStats shows the demo subscriber beside the counter consumer:
+// counter_consumer_total minus received (minus any still queued) were dropped.
+type SlowConsumerStats struct {
+	Delay    string `json:"delay"`
+	Received uint64 `json:"received"`
 }
 
 func (h *eventHub) Stats() EventStats {
@@ -242,9 +283,13 @@ func (h *eventHub) Stats() EventStats {
 	h.mu.Lock()
 	recent := append([]string{}, h.recent...)
 	h.mu.Unlock()
-	return EventStats{NodeID: h.nodeID, Bus: h.bus.Stats(), Counted: h.counted.Load(), ForwardSent: sent, ForwardDropped: dropped,
+	st := EventStats{NodeID: h.nodeID, Bus: h.bus.Stats(), Counted: h.counted.Load(), ForwardSent: sent, ForwardDropped: dropped,
 		InboundAccepted: h.received.Load(), InboundIgnored: h.dupes.Load(), Recent: recent,
 		Policy: fmt.Sprintf("bounded queue %d per subscriber, drop-newest, in-memory at-most-once", eventQueue)}
+	if h.slowDelay > 0 {
+		st.SlowConsumer = &SlowConsumerStats{Delay: h.slowDelay.String(), Received: h.slowReceived.Load()}
+	}
+	return st
 }
 
 // Stop closes the bus, cancels forwarders and waits for every goroutine.

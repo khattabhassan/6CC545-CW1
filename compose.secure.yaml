@@ -67,6 +67,9 @@ services:
       PEER_HTTP_ADVERTISE: https://node-a:9444
       PEER_SEEDS: https://node-b:9444  # bootstrap hint only (ring a->b->c->a)
       EVENT_PEERS: node-b:9444,node-c:9444
+      # Week 6 live demo only: a third, slow file.added subscriber on node-a.
+      # Off unless set on the host, e.g. DEMO_SLOW_CONSUMER=2s docker compose ... up
+      DEMO_SLOW_CONSUMER: ${DEMO_SLOW_CONSUMER:-0s}
     ports: ['127.0.0.1:8441:8443']
     volumes: [data-a:/data]
     secrets:

@@ -166,6 +166,11 @@ func wire(ctx context.Context, c config.Config, mux *http.ServeMux, k *securityK
 		storeCleanup()
 		return nil, e
 	}
+	if e := hub.AddSlowConsumer(c.DemoSlowConsumer); e != nil {
+		hub.Stop()
+		storeCleanup()
+		return nil, e
+	}
 	// Week 10 (secure mode with a peer listener): durable state, versions,
 	// membership and sync, all prepared BEFORE any listener starts.
 	var files httpapi.FileStore = store

@@ -70,6 +70,10 @@ type Config struct {
 	PeerTTL        time.Duration // a member not heard from for this long expires
 	SyncInterval   time.Duration // periodic anti-entropy round
 	SyncWorkers    int           // concurrent peer reconciliations
+	// Week 6 demonstration only: when > 0, a third file.added subscriber
+	// waits this long per event, so its bounded queue fills and drops newest
+	// on a live node. 0 (the default) disables it. Bounded to 0..5s.
+	DemoSlowConsumer time.Duration
 }
 
 const (
@@ -94,6 +98,7 @@ var envNames = map[string]string{
 	"peer-http": "PEER_HTTP_ADDR", "peer-http-advertise": "PEER_HTTP_ADVERTISE",
 	"allowed-peers": "ALLOWED_PEERS", "gossip-interval": "GOSSIP_INTERVAL", "peer-ttl": "PEER_TTL",
 	"sync-interval": "SYNC_INTERVAL", "sync-workers": "SYNC_WORKERS",
+	"demo-slow-consumer": "DEMO_SLOW_CONSUMER",
 }
 
 // Parse reads flags and the process environment.
@@ -135,6 +140,7 @@ func ParseEnv(args []string, out io.Writer, lookup func(string) (string, bool)) 
 	f.DurationVar(&c.PeerTTL, "peer-ttl", 4*time.Second, "Week 10: expire a silent member after this long [PEER_TTL]")
 	f.DurationVar(&c.SyncInterval, "sync-interval", 5*time.Second, "Week 10: anti-entropy period [SYNC_INTERVAL]")
 	f.IntVar(&c.SyncWorkers, "sync-workers", 2, "Week 10: concurrent peer reconciliations, 1-8 [SYNC_WORKERS]")
+	f.DurationVar(&c.DemoSlowConsumer, "demo-slow-consumer", 0, "Week 6 demo: per-event delay of an extra slow subscriber; 0 disables, at most 5s [DEMO_SLOW_CONSUMER]")
 	if err := f.Parse(args); err != nil {
 		return c, err
 	}
@@ -243,6 +249,9 @@ func (c Config) Validate() error {
 	// 0 means "use DefaultMaxFileBytes" (see EffectiveMaxFileBytes).
 	if c.MaxFileBytes < 0 || c.MaxFileBytes > 1<<30 {
 		return fmt.Errorf("invalid max-file-bytes %d: 1..1073741824", c.MaxFileBytes)
+	}
+	if c.DemoSlowConsumer < 0 || c.DemoSlowConsumer > 5*time.Second {
+		return fmt.Errorf("invalid demo-slow-consumer %v: 0 (off) to 5s", c.DemoSlowConsumer)
 	}
 	if len(c.EventPeers) > 8 {
 		return fmt.Errorf("too many event peers: at most 8")

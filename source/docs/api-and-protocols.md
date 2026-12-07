@@ -102,6 +102,13 @@ the counter consumer's total, the forwarder's `forward_sent` and
 `forward_dropped`, inbound `accepted` and `duplicates_ignored`, and the last 32
 structured log lines. It contains metadata only.
 
+With `DEMO_SLOW_CONSUMER` set, it also returns
+`"slow_consumer": {"delay": "2s", "received": N}`. That subscriber shares the
+`file.added` topic with the counter and log consumers. After a burst of
+uploads, `counter_consumer_total` keeps rising with every upload, `received`
+rises by one per delay, and the bus `dropped` counter shows the events that
+were dropped for the slow subscriber alone. Uploads still return 201 at once.
+
 ## Week 7: verified file storage
 
 ### Routes (plaintext loopback until Week 9)
