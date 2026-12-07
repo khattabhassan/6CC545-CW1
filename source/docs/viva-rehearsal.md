@@ -1,6 +1,6 @@
 # CW2 viva rehearsal
 
-Student number: [STUDENT NUMBER]
+Student number: 100854079
 
 Final commit and tag: `final-cw2` (see `../../repository.txt`)
 

@@ -1,6 +1,6 @@
 # Week 10 checkpoint evidence: authenticated membership and verified synchronisation
 
-Student number: [STUDENT NUMBER]
+Student number: 100854079
 Immutable tag: `week10`
 Code commit under test: `a28771b13c9858144176ba0d57eccfd44847138c` (each output's header).
 Environment: Windows 11 amd64 host, go1.27.1; go1.27.3 linux/amd64 in the image; Docker Desktop;

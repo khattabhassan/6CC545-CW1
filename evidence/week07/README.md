@@ -1,6 +1,6 @@
 # Week 07 checkpoint evidence: concurrent verified storage
 
-Student number: [STUDENT NUMBER]
+Student number: 100854079
 Immutable tag: `week07`
 Code commit under test: `6ce5b2f5afed117cb9976b83376552fdd6f21dfb`
 Environment: Windows 11 amd64, go1.27.1, CGO_ENABLED=0, no C compiler (see `02`)

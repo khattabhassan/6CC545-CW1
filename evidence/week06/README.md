@@ -1,6 +1,6 @@
 # Week 06 checkpoint evidence: indirect communication
 
-Student number: [STUDENT NUMBER]
+Student number: 100854079
 Immutable tag: `week06`
 Code commit under test: `dfd774da96c1f5091e013ff7070572a8b741a232` (recorded at the top of every file)
 Evidence captured on: 2026-12-07, Windows 11 amd64, go1.27.1, CGO_ENABLED=0, no C compiler

@@ -1,6 +1,6 @@
 # CW2 Implementation Log
 
-Student number: [STUDENT NUMBER]
+Student number: 100854079
 
 Repository and working branch: github.com/khattabhassan/6CC545-CW1, branch `main`
 

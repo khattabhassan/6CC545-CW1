@@ -1,6 +1,6 @@
 # CW2 technical report plan
 
-Student number: [STUDENT NUMBER]
+Student number: 100854079
 
 Final commit: see `../../repository.txt`
 

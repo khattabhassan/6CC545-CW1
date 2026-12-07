@@ -1,6 +1,6 @@
 # Week 08 checkpoint evidence: configuration and a three-node Compose deployment
 
-Student number: [STUDENT NUMBER]
+Student number: 100854079
 Immutable tag: `week08`
 Code commit under test: `bbd393012c43f693e6aceb4a93564ee9870c37d5` (the outputs' header). The run used the evidence script as committed in `dabf46f`, which changes only the script's temp-file path.
 Environment: Windows 11 amd64 with Docker Desktop (Linux containers),
