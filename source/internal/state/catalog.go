@@ -1,6 +1,7 @@
 package state
 
 import (
+	"errors"
 	"example.edu/6cc545/cw1/internal/model"
 	"fmt"
 	"sort"
@@ -43,4 +44,27 @@ func (c *Catalog) Snapshot() []model.FileMetadata {
 	copy(out, c.files)
 	c.mu.RUnlock()
 	return out
+}
+// ErrExists reports a metadata registration for a name already in the catalogue.
+var ErrExists = errors.New("file already registered")
+
+// Add registers one validated record (Week 6 metadata registration). The
+// duplicate check and insert happen under one write lock.
+func (c *Catalog) Add(f model.FileMetadata) error {
+	if err := f.Validate(); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, x := range c.files {
+		if x.Name == f.Name {
+			return ErrExists
+		}
+	}
+	next := make([]model.FileMetadata, 0, len(c.files)+1)
+	next = append(next, c.files...)
+	next = append(next, f)
+	sort.Slice(next, func(i, j int) bool { return next[i].Name < next[j].Name })
+	c.files = next
+	return nil
 }

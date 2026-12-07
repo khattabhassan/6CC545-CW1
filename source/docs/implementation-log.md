@@ -1,7 +1,98 @@
-# Implementation log
+# CW2 Implementation Log
 
-Record genuine work as it happens. Do not prefill outcomes.
+Student number: [STUDENT NUMBER]
 
-| Date | Task / commit | Decision and reason | Test run and actual result | Feedback / next step | Sources or AI assistance |
-|---|---|---|---|---|---|
-| | | | | | |
+Repository and working branch: github.com/khattabhassan/6CC545-CW1, branch `main`
+
+CW1 baseline commit: `8db568f` (tag `final-cw1`, unchanged)
+
+The CW1 version of this file (an empty table) is kept in git history at `final-cw1`.
+
+**AI assistance (applies to every entry below):** the code, tests and documents
+from the CW1 repair onward were produced with Claude Code (Anthropic, model
+Claude Opus 5.5), working in my repository under my direction. I chose the order
+of work and the tools, and I must be able to explain every design below at the
+viva. Supplied teaching scaffolds are listed in `NOTICE_CW2.md`; files marked
+"Supplied scaffold" in their package comment come from the module team.
+[Student: add how you reviewed and checked the generated work.]
+
+---
+
+## Entry 1: CW1 feedback repair (single source tree)
+
+Date: 2026-12-07. Week and task: CW1 feedback, before Week 6.
+
+Starting commit: `8db568f` (`final-cw1`). Resulting commit: `35e6c7c`.
+
+Goal: one module where weeks 1-5 are merged cumulatively, gRPC compiles, and
+`go test ./...` passes from `source/`.
+
+Feedback received (CW1, 40/100): weeks 2-5 were separate starter snapshots;
+week03's peer API failed because DecodeOne was a TODO there; week05 did not
+compile (no generated bindings); no node could start in week02-05; evidence
+and docs were missing. Advice: "keep one source/ tree, merge each week into the
+last, and run the full suite before tagging."
+
+Files or components changed: merged `week02`..`week05` into `source/` one week
+per commit (`71216e7`, `ec6a141`, `f4e9d57`, `35e6c7c`); deleted the
+snapshot folders; kept their docs in `docs/cw1/`.
+
+Decision and reason: merge in week order, keeping the *completed* file from the
+week that owned it (for example Week 1 `config.go` and Week 2 `rest.go`, never a
+later week's TODO copy). After each step I ran `go build`, `go vet` and
+`go test ./...` so every commit is green.
+
+Problem encountered: `protoc` was not installed, and downloading the binary was
+blocked in my environment.
+
+Change made: I used `buf` v1.76.0 (a pure-Go protobuf compiler, installed
+through the Go module proxy) with the pinned plugins `protoc-gen-go` v1.36.6 and
+`protoc-gen-go-grpc` v1.5.1 (`buf.gen.yaml`, `scripts/generate-buf.*`). The
+generated `files.pb.go`, `files_grpc.pb.go` and `go.sum` are committed.
+
+Tests and results: `go test ./... -count=1` passes for all packages at
+`35e6c7c`, including the 7 `rpcfiles` tests, 4 of which failed in the CW1
+week05 snapshot.
+
+Remaining limitation: the race detector cannot run on this Windows machine (no C
+compiler); see the Week 6 evidence.
+
+## Entry 2: Week 6, local events
+
+Date: 2026-12-07. Week and task: Week 6, tasks 6.1-6.7.
+
+Starting commit: `35e6c7c`. Resulting commit: see `evidence/week06/README.md`.
+
+Goal: an in-process broadcast bus with bounded queues, two consumers of a real
+application event, and notification of a second node over the CW1 transport.
+
+Files or components changed: `internal/events/bus.go`, `bridge.go` (the
+TODOs), `bus_extra_test.go`; `internal/app/events.go` (hub: one bus, counter and
+logger consumers, forwarders, inbound dedupe); `internal/app/stage.go` (wiring,
+shutdown order); `internal/state/catalog.go` (`Add`);
+`internal/httpapi/peers.go` (`POST /v1/files` metadata registration);
+`internal/config/config.go` (`-event-peers`); `docs/api-and-protocols.md`.
+
+Decision and reason: sends and closes happen under one mutex, and the sends are
+non-blocking. This makes "send on closed channel" impossible without ever
+holding the lock while waiting for a consumer. A full queue drops the newest
+event and counts it, because the teaching policy forbids blocking the publisher;
+missed events are repaired later by reconciliation. Inbound peer notifications
+use a separate topic that no forwarder subscribes to, so a notification can
+never bounce between nodes.
+
+Ownership statement: the bus is constructed once in `app.Wire`, outside every
+request path, and passed by closure to the handlers. The hub owns all event
+goroutines and stops them after the listeners close.
+
+Tests and results: see `evidence/week06/`. The supplied acceptance tests pass;
+my tests cover fan-out vs work-sharing, a slow subscriber next to an active one,
+the cancel/close cases, publishing while subscribers join and leave, Forward
+retry-then-drop against a peer that never answers, and two real node processes.
+
+Remaining limitation: events are in memory only and at-most-once; the Week 6
+event is a *metadata* event (registering a record does not prove content
+exists); the TCP transport is plaintext (closed loopback lab only).
+
+Sources: Go memory model (https://go.dev/ref/mem); Go blog "Pipelines and
+cancellation".

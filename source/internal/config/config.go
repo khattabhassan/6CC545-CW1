@@ -7,6 +7,7 @@ import (
 	"net"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -19,6 +20,8 @@ type Config struct {
 	GRPC    string
 	Seed    string
 	Timeout time.Duration
+	// Week 6: TCP addresses of peers that receive this node's file.added events.
+	EventPeers []string
 }
 
 // Parse is provided infrastructure; students implement Validate.
@@ -33,9 +36,11 @@ func Parse(args []string, out io.Writer) (Config, error) {
 	f.StringVar(&c.GRPC, "grpc", "", "Week 5: gRPC address; empty disables")
 	f.StringVar(&c.Seed, "seed", "", "Week 3: synthetic metadata JSON file")
 	f.DurationVar(&c.Timeout, "timeout", 2*time.Second, "network operation timeout")
+	eventPeers := f.String("event-peers", "", "Week 6: comma-separated peer TCP addresses for event notifications")
 	if err := f.Parse(args); err != nil {
 		return c, err
 	}
+	c.EventPeers = SplitList(*eventPeers)
 	if len(f.Args()) != 0 {
 		return c, fmt.Errorf("unexpected arguments: %v", f.Args())
 	}
@@ -77,5 +82,24 @@ func (c Config) Validate() error {
 			return fmt.Errorf("invalid %s address %q: leave empty or use a loopback host:port", o.name, o.value)
 		}
 	}
+	if len(c.EventPeers) > 8 {
+		return fmt.Errorf("too many event peers: at most 8")
+	}
+	for _, p := range c.EventPeers {
+		if !ValidAddress(p) {
+			return fmt.Errorf("invalid event peer %q: use a loopback host:port", p)
+		}
+	}
 	return nil
+}
+
+// SplitList splits a comma-separated list, trimming spaces and dropping empties.
+func SplitList(s string) []string {
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }

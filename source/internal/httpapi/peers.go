@@ -33,13 +33,39 @@ func Peers(s *state.Registry) http.HandlerFunc {
 		}
 	}
 }
-func Files(c *state.Catalog) http.HandlerFunc {
+func Files(c *state.Catalog) http.HandlerFunc { return FilesWithRegistration(c, nil) }
+
+// FilesWithRegistration adds Week 6 metadata registration: POST a FileMetadata
+// object; after it is stored in the catalogue, onAdded runs (it publishes the
+// file.added METADATA event; Week 7 moves the event to the storage commit).
+// With onAdded == nil only GET is allowed, as in CW1.
+func FilesWithRegistration(c *state.Catalog, onAdded func(model.FileMetadata) any) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" {
-			w.Header().Set("Allow", "GET")
+		switch {
+		case r.Method == http.MethodGet:
+			WriteJSON(w, 200, c.Snapshot())
+		case r.Method == http.MethodPost && onAdded != nil:
+			var f model.FileMetadata
+			if err := DecodeOne(w, r, &f); err != nil {
+				RejectInput(w, err)
+				return
+			}
+			if err := c.Add(f); err != nil {
+				if errors.Is(err, state.ErrExists) {
+					ErrorJSON(w, http.StatusConflict, "duplicate_file")
+					return
+				}
+				ErrorJSON(w, http.StatusBadRequest, "invalid_file_metadata")
+				return
+			}
+			WriteJSON(w, http.StatusCreated, map[string]any{"file": f, "event": onAdded(f)})
+		default:
+			if onAdded != nil {
+				w.Header().Set("Allow", "GET, POST")
+			} else {
+				w.Header().Set("Allow", "GET")
+			}
 			ErrorJSON(w, 405, "method_not_allowed")
-			return
 		}
-		WriteJSON(w, 200, c.Snapshot())
 	}
 }
