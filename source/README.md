@@ -33,3 +33,17 @@ plugins protoc-gen-go v1.36.6 and protoc-gen-go-grpc v1.5.1.
 
 PowerShell: `./scripts/run-node-a.ps1` and `./scripts/run-node-b.ps1`
 (Bash: `sh scripts/run-node-a.sh`, `sh scripts/run-node-b.sh`). Loopback only.
+
+## CW2 additions (tags `week06` ... `week10`, `final-cw2`)
+
+| Week | Package(s) | Feature | Docs |
+|---|---|---|---|
+| 6 | `internal/events`, `internal/app/events.go` | bounded in-process event bus, two consumers, peer notifications | `docs/api-and-protocols.md` |
+| 7 | `internal/storage`, `internal/httpapi/storage.go` | verified atomic file store, upload and download | idem |
+| 8 | `internal/config`, `cmd/probe`, `../Dockerfile`, `../compose.yaml` | env configuration, three containers, restart recovery | `docs/configuration.md`, `docs/deployment.md` |
+| 9 | `internal/security`, `internal/app/secure.go`, `cmd/devcert`, `cmd/devtoken`, `../compose.secure.yaml` | TLS API with JWT roles, mTLS gRPC and peer listener, identity binding | `docs/threat-model.md` |
+| 10 | `internal/membership`, `internal/syncstate`, `internal/transfer`, `internal/app/{gossip,sync,versions,nodestate}.go` | authenticated gossip, versioned catalogue, verified anti-entropy sync | `docs/api-and-protocols.md` |
+
+One process (`cmd/node`) runs all of it. The run modes, the commands and the
+evidence reproduction are in `../RUNBOOK.md`. The decisions, problems and
+AI-assistance statement are in `docs/implementation-log.md`.

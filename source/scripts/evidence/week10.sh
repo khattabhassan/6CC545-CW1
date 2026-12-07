@@ -7,7 +7,7 @@
 # from empty volumes of this lab (synthetic data only).
 set -u
 export MSYS_NO_PATHCONV=1
-OUT=evidence/week10; mkdir -p "$OUT"
+OUT=${OUT:-evidence/week10}; mkdir -p "$OUT"
 F="-f compose.secure.yaml"
 run() { echo "\$ $*"; "$@" 2>&1; echo "[exit $?]"; echo; }
 hdr() { echo "commit: $(git rev-parse HEAD)"; echo "date:   $(date -u '+%Y-%m-%dT%H:%M:%SZ') (UTC)"; echo "cwd:    submission root"; echo; }
@@ -131,6 +131,8 @@ W=$(tok -role writer -sub w10-writer -ttl 15m)
   kill $LOAD 2>/dev/null; wait $LOAD 2>/dev/null; rm -f .w10.load
   docker compose $F logs --no-color node-c | tail -4; echo
   run docker compose $F ps -a --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
+  echo "# No partial file is exposed: node-c volume right after the stop (temp files use private .tmp-* names and Recover removes them):"
+  run docker compose $F run --rm --no-deps --entrypoint /bin/ls node-c -la /data/files
   echo "# node-c restarts with its committed files intact (re-hashed by Recover):"
   run docker compose $F start node-c
   sleep 8

@@ -1,0 +1,14 @@
+# 6CC545 CW2 submission
+
+| Path | Content |
+|---|---|
+| `source/` | the single Go module: CW1 foundation plus Weeks 6-10, with tests, docs and scripts |
+| `Dockerfile`, `compose.yaml`, `compose.secure.yaml`, `.env.example`, `.dockerignore` | deployment (plaintext lab and secure final deployment) |
+| `RUNBOOK.md` | build, test, run and evidence-reproduction steps |
+| `repository.txt` | repository, final tag and exact commits |
+| `ACCEPTANCE.md` | CW2-RT0 and CW2-AT1 to CW2-AT7 results with evidence paths |
+| `evidence/` | weekly checkpoint evidence (`week06` ... `week10`) and the final run (`final/`) |
+| `source/docs/implementation-log.md` | implementation log and AI-assistance statement |
+| `source/docs/threat-model.md` | assets, trust boundaries, trust matrix and residual risks |
+
+`secrets/` is never included. Generate it with `cmd/devcert` (see `RUNBOOK.md`, section 4).

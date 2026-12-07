@@ -8,7 +8,7 @@
 # Private keys are never printed; only public certificate fields are shown.
 set -u
 export MSYS_NO_PATHCONV=1
-OUT=evidence/week09; mkdir -p "$OUT"
+OUT=${OUT:-evidence/week09}; mkdir -p "$OUT"
 F="-f compose.secure.yaml"
 run() { echo "\$ $*"; "$@" 2>&1; echo "[exit $?]"; echo; }
 hdr() { echo "commit: $(git rev-parse HEAD)"; echo "date:   $(date -u '+%Y-%m-%dT%H:%M:%SZ') (UTC)"; echo "cwd:    submission root"; echo; }
