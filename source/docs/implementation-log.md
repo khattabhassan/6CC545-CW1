@@ -137,3 +137,42 @@ Remaining limitation: the race detector is not available on this Windows
 machine (the run is repeated in Docker in Week 8). Atomic visibility is tested
 on Windows here and on Linux in the Week 8 containers. The mutex does not
 protect a directory shared by two processes.
+
+## Entry 4: Week 8, configuration and three-node deployment
+
+Date: 2026-12-07. Week and task: Week 8, tasks 8.1-8.7.
+
+Starting commit: tag `week07`. Resulting commit: see `evidence/week08/README.md`.
+
+Goal: the real `cmd/node` configured from the environment, running as three
+independent containers with separate volumes, recovering its catalogue after a
+restart and stopping within a bound.
+
+Files or components changed: `internal/config/config.go` (env mapping,
+precedence, local and container modes, advertise and seed validation),
+`config_env_test.go`; `internal/model/model.go` and
+`internal/rpcfiles/client.go` (accept lab service names, not just loopback);
+`internal/app/files.go` (`Store.Recover` before listeners);
+`internal/app/stage.go` (gRPC seeds into the registry); `cmd/node/main.go`
+(SIGTERM); `cmd/probe`, `cmd/deploycheck` (supplied); root `Dockerfile`,
+`compose.yaml`, `.env.example`, `.dockerignore`, `.gitignore`,
+`.gitattributes`; `docs/configuration.md`, `docs/deployment.md`.
+
+Decision and reason: I kept the CW1 loopback policy as the default (`local`)
+and added an explicit `container` mode instead of deleting validation. In
+container mode a listener may bind `0.0.0.0`, but anything that is *advertised*
+or *dialled* must be a single-label service name. A typo can therefore not make
+a node advertise `0.0.0.0` or dial an arbitrary internet host.
+
+Problem encountered: Docker Hub is blocked on my network, so
+`golang:1.27.3-bookworm` cannot be pulled. Change made: the Dockerfile defaults
+to the same official images through `public.ecr.aws/docker/library/…`
+(overridable in `.env`).
+
+Problem encountered: the race detector could not run on Windows (Weeks 6-7).
+Change made: `docker build --target test .` runs `go test -race ./...` in the
+Linux build image (cgo + gcc). Result in `evidence/week08`.
+
+Remaining limitation: the peer ID registered from a seed comes from the DNS name
+and is not authenticated (Week 9 adds certificates; Week 10 membership). Traffic
+is still plaintext on the bridge.

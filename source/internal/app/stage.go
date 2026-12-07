@@ -7,6 +7,7 @@ import (
 	"example.edu/6cc545/cw1/internal/events"
 	"example.edu/6cc545/cw1/internal/httpapi"
 	"example.edu/6cc545/cw1/internal/ipc"
+	"example.edu/6cc545/cw1/internal/model"
 	"example.edu/6cc545/cw1/internal/rpcfiles"
 	"example.edu/6cc545/cw1/internal/state"
 	"example.edu/6cc545/cw1/internal/storage"
@@ -15,6 +16,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -134,7 +136,7 @@ func CheckStage(c config.Config) error { return nil }
 func Wire(ctx context.Context, c config.Config, mux *http.ServeMux) (func(), error) {
 	// The ONE store and the ONE event bus of this node, created before any
 	// handler can use them.
-	store, storeCleanup, e := openStore(c)
+	store, storeCleanup, e := openStore(ctx, c)
 	if e != nil {
 		return nil, e
 	}
@@ -149,6 +151,7 @@ func Wire(ctx context.Context, c config.Config, mux *http.ServeMux) (func(), err
 		return nil, e
 	}
 	reg := base(c, mux, hub, store)
+	registerSeedPeers(c, reg)
 	ipcStop, e := wireIPC(ctx, c, mux, hub)
 	if e != nil {
 		hub.Stop()
@@ -189,4 +192,27 @@ func Wire(ctx context.Context, c config.Config, mux *http.ServeMux) (func(), err
 		<-done
 		stopIPC()
 	}, nil
+}
+
+// registerSeedPeers adds Week 8 gRPC seeds ("node-b:9090") to the CW1 registry
+// so /v1/remote-files?peer_id=node-b works across containers. The ID is taken
+// from the service name and is only a candidate: the RPC reply carries the
+// peer's own node_id, which the caller can compare. All nodes use the same
+// internal HTTP port, so the HTTP address is the service name plus this node's
+// HTTP port. Week 10 replaces this with authenticated membership.
+func registerSeedPeers(c config.Config, reg *state.Registry) {
+	_, httpPort, _ := net.SplitHostPort(c.HTTP)
+	for _, s := range c.PeerSeeds {
+		if strings.HasPrefix(s, "https://") {
+			continue // Week 10 peer-HTTPS seeds are handled by gossip
+		}
+		host, _, err := net.SplitHostPort(s)
+		if err != nil || !config.ValidID(host) || host == c.ID {
+			continue
+		}
+		p := model.Peer{ID: host, HTTPAddress: net.JoinHostPort(host, httpPort), GRPCAddress: s, Status: "unknown"}
+		if err := reg.Add(p); err != nil {
+			log.Printf("node=%s seed %s not registered: %v", c.ID, s, err)
+		}
+	}
 }

@@ -1,0 +1,78 @@
+# Week 8 plaintext teaching deployment: three independent nodes of the REAL
+# application (APP_PACKAGE=./cmd/node). Closed local lab only: host ports bind to
+# 127.0.0.1; peer traffic uses the private "peers" bridge. Week 9 replaces this
+# with compose.secure.yaml (never combine the two files).
+#
+# Run from the submission root:  docker compose up --build -d
+name: cw2-lab
+x-node: &node
+  build:
+    context: .
+    dockerfile: Dockerfile
+    target: runtime
+    args:
+      GO_IMAGE: ${GO_IMAGE:-public.ecr.aws/docker/library/golang:1.27.3-bookworm}
+      RUNTIME_IMAGE: ${RUNTIME_IMAGE:-public.ecr.aws/docker/library/debian:bookworm-slim}
+      APP_PACKAGE: ${APP_PACKAGE:-./cmd/node}
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  networks: [peers]
+  healthcheck:
+    # Local readiness only: the HTTP listener is up after storage recovery.
+    # It does NOT check peers, gRPC or file transfer.
+    test: [CMD, /app/probe, -url, 'http://127.0.0.1:8080/healthz']
+    interval: 5s
+    timeout: 3s
+    retries: 6
+    start_period: 5s
+  stop_grace_period: 10s
+  restart: 'no'
+x-env: &env
+  NODE_MODE: container
+  HTTP_ADDR: 0.0.0.0:8080
+  GRPC_ADDR: 0.0.0.0:9090
+  TCP_ADDR: 0.0.0.0:7000
+  DATA_DIR: /data
+  NODE_TIMEOUT: 2s
+services:
+  node-a:
+    <<: *node
+    environment:
+      <<: *env
+      NODE_ID: node-a
+      HTTP_ADVERTISE: http://node-a:8080
+      GRPC_ADVERTISE: node-a:9090
+      PEER_SEEDS: node-b:9090,node-c:9090
+      EVENT_PEERS: node-b:7000,node-c:7000
+    ports: ['127.0.0.1:8081:8080']
+    volumes: [data-a:/data]
+  node-b:
+    <<: *node
+    environment:
+      <<: *env
+      NODE_ID: node-b
+      HTTP_ADVERTISE: http://node-b:8080
+      GRPC_ADVERTISE: node-b:9090
+      PEER_SEEDS: node-a:9090,node-c:9090
+      EVENT_PEERS: node-a:7000,node-c:7000
+    ports: ['127.0.0.1:8082:8080']
+    volumes: [data-b:/data]
+  node-c:
+    <<: *node
+    environment:
+      <<: *env
+      NODE_ID: node-c
+      HTTP_ADVERTISE: http://node-c:8080
+      GRPC_ADVERTISE: node-c:9090
+      PEER_SEEDS: node-a:9090,node-b:9090
+      EVENT_PEERS: node-a:7000,node-b:7000
+    ports: ['127.0.0.1:8083:8080']
+    volumes: [data-c:/data]
+networks:
+  peers:
+    driver: bridge
+volumes:
+  data-a:
+  data-b:
+  data-c:

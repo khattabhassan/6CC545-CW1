@@ -14,8 +14,8 @@ import (
 // Fetch asks the node at address for its file metadata. The RPC does the real network I/O;
 // creating the client connection object does NOT prove the server is reachable.
 func Fetch(ctx context.Context, address, requester string, timeout time.Duration) (*pb.ListFilesResponse, error) {
-	if !config.ValidAddress(address) {
-		return nil, status.Error(codes.InvalidArgument, "invalid or non-loopback gRPC address")
+	if !config.ValidPeerAddress(address) {
+		return nil, status.Error(codes.InvalidArgument, "invalid gRPC address: need loopback or a lab service host:port")
 	}
 	if timeout <= 0 {
 		return nil, status.Error(codes.InvalidArgument, "timeout must be positive")

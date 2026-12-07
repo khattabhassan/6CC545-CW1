@@ -42,7 +42,7 @@ func (c storeCatalog) Snapshot() []model.FileMetadata {
 
 // openStore creates the node's store. With no -data-dir (CW1-style local runs
 // and tests) it uses a private temporary directory removed at shutdown.
-func openStore(c config.Config) (*storage.Store, func(), error) {
+func openStore(ctx context.Context, c config.Config) (*storage.Store, func(), error) {
 	dir, cleanup := c.DataDir, func() {}
 	if dir == "" {
 		tmp, err := os.MkdirTemp("", "cw2-"+c.ID+"-")
@@ -57,6 +57,14 @@ func openStore(c config.Config) (*storage.Store, func(), error) {
 		cleanup()
 		return nil, nil, fmt.Errorf("storage: %w", err)
 	}
+	// Week 8 (Task 8.6): rebuild the catalogue from committed files BEFORE any
+	// listener starts, so /healthz answering means recovery has finished.
+	if err := s.Recover(ctx); err != nil {
+		cleanup()
+		return nil, nil, fmt.Errorf("storage recovery: %w", err)
+	}
+	rep := s.LastRecovery()
+	log.Printf("node=%s storage recovered=%d temps_removed=%d skipped=%d", c.ID, rep.Recovered, rep.TempsRemoved, rep.Skipped)
 	return s, cleanup, nil
 }
 

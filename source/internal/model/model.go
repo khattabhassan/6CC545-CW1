@@ -27,11 +27,13 @@ func (p Peer) Validate() error {
 	if !config.ValidID(p.ID) {
 		return errors.New("invalid peer id: use 1-32 letters, digits, '_' or '-'")
 	}
-	if !config.ValidAddress(p.HTTPAddress) {
-		return errors.New("invalid http_address: need a loopback host:port")
+	// Week 8: loopback or a lab service name (node-b:9090). Syntax only; an
+	// advertised address is untrusted input, not permission to contact a host.
+	if !config.ValidPeerAddress(p.HTTPAddress) {
+		return errors.New("invalid http_address: need a loopback or lab service host:port")
 	}
-	if !config.ValidAddress(p.GRPCAddress) {
-		return errors.New("invalid grpc_address: need a loopback host:port")
+	if !config.ValidPeerAddress(p.GRPCAddress) {
+		return errors.New("invalid grpc_address: need a loopback or lab service host:port")
 	}
 	switch p.Status {
 	case "unknown", "online", "offline":
