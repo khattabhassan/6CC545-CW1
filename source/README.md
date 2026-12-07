@@ -1,27 +1,35 @@
-# 6CC545 CW1 - Week 01 student wireframe
+# 6CC545 distributed file-sharing node (CW1 foundation + CW2)
 
-This is a cumulative scaffold, not a completed solution. Read the supplied weekly TASKS.md and the weekly workbook. Earlier TODOs remain deliberately unimplemented. Merge new files into your own repository; never overwrite completed earlier work.
+One Go module (`example.edu/6cc545/cw1`) in this `source/` folder. Every week's
+work is merged into this single tree; there are no per-week snapshot folders.
 
-## Build status
+## CW1 foundation (tag `final-cw1` = the CW1 submission, unchanged)
 
-The source compiles, but assessment tests intentionally fail until TODOs are implemented.
+| Week | Package(s) | Feature |
+|---|---|---|
+| 1 | `internal/config`, `internal/httpapi/health.go`, `internal/app` | validated config, `/healthz`, lifecycle |
+| 2 | `internal/httpapi/rest.go`, `internal/state/status.go` | bounded JSON decode, `/v1/status` |
+| 3 | `internal/model`, `internal/state`, `internal/httpapi/peers.go` | models, registry, catalogue, `/v1/peers`, `/v1/files` |
+| 4 | `internal/ipc`, `cmd/ipcclient` | framed TCP and bounded UDP messaging |
+| 5 | `api/files/v1`, `internal/rpcfiles`, `internal/httpapi/remote.go` | gRPC `ListFiles`, `/v1/remote-files` |
 
-```text
+The CW1 submission kept weeks 2-5 as separate starter snapshots. The commits
+after `final-cw1` merge them here one week at a time (see `git log`).
+
+## Build and test
+
+```sh
 go build ./...
-go test ./... -run "^TestSmoke_"
-go test ./... -count=1 -timeout 20s
+go test ./... -count=1 -timeout 60s
 go vet ./...
 ```
 
-Green smoke tests only validate supplied infrastructure. They are not checkpoint completion. Do not skip, delete or weaken acceptance tests. Add your own tests. Use a fresh supported toolchain approved by the module team; the go.mod language compatibility baseline is Go 1.23.
+gRPC bindings (`api/files/v1/*.pb.go`) are generated and committed. To
+regenerate them: `scripts/generate-buf.ps1` (or `.sh`). This uses `buf` as the
+protobuf compiler, installed through the Go module proxy, with the pinned
+plugins protoc-gen-go v1.36.6 and protoc-gen-go-grpc v1.5.1.
 
-## Safety
+## Run two local nodes
 
-Use loopback and synthetic test data. These CW1 services have no TLS or authentication and must not be exposed to other networks.
-
-## Start nodes after completing TODOs
-
-Bash: `sh scripts/run-node-a.sh` and, in another terminal, `sh scripts/run-node-b.sh`.
-PowerShell: `./scripts/run-node-a.ps1` and `./scripts/run-node-b.ps1`.
-The scripts rebuild the executable and start it in the foreground. Use Ctrl+C to stop it.
-HTTP addresses: A `127.0.0.1:8081`, B `127.0.0.1:8082`.
+PowerShell: `./scripts/run-node-a.ps1` and `./scripts/run-node-b.ps1`
+(Bash: `sh scripts/run-node-a.sh`, `sh scripts/run-node-b.sh`). Loopback only.
