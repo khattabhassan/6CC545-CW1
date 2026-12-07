@@ -166,7 +166,7 @@ a node advertise `0.0.0.0` or dial an arbitrary internet host.
 
 Problem encountered: Docker Hub is blocked on my network, so
 `golang:1.27.3-bookworm` cannot be pulled. Change made: the Dockerfile defaults
-to the same official images through `public.ecr.aws/docker/library/…`
+to the same official images through `public.ecr.aws/docker/library/...`
 (overridable in `.env`).
 
 Problem encountered: the race detector could not run on Windows (Weeks 6-7).
@@ -267,3 +267,73 @@ They also pass under `-race` in the Linux image.
 
 Remaining limitations: see `docs/threat-model.md` R1-R6. The most important
 one is that HS256 shares one key with every verifier.
+
+## Entry 6: Week 10, membership and verified synchronisation
+
+Date: 2026-12-07. Week and task: Week 10, tasks 10.1-10.8.
+
+Starting commit: tag `week09`. Resulting commit: see `evidence/week10/README.md`.
+
+Goal: three nodes that find each other through authenticated gossip from a
+single seed each, and converge on the same bytes and the same deterministic
+conflict decision. No node is a permanent coordinator.
+
+Files changed:
+* `internal/membership`, `internal/syncstate`, `internal/transfer` (contract
+  tests pass).
+* New `internal/app` files:
+  * `nodestate.go`: durable incarnation and watermarks, fail closed;
+  * `versions.go`: versioned catalogue, per-name cancellable locks, startup
+    repair, `versionedStore`;
+  * `gossip.go`: announce route and loop, candidates, expiry;
+  * `sync.go`: reconciler with identity-pinned clients, worker bound, backoff;
+  * `week10.go`: lifecycle.
+* Changes to `stage.go`, `secure.go` (allow-list, peer routes), `events.go`
+  (notice signal, `file.synced` consumer), `files.go` and `config.go` (five
+  settings).
+* `compose.secure.yaml`: seed ring and allow-list.
+
+Decisions and reasons:
+* Metadata exchange uses a new mTLS route, `GET /v1/peer/catalog`, instead of
+  extending the CW1 protobuf. The versions belong to Week 10. Changing
+  `ListFiles` would have meant regenerating CW1 bindings and changing their
+  regression tests.
+* The per-name lock is a 1-slot channel rather than a `sync.Mutex`, so a
+  waiter can give up when its deadline passes. Holding it through
+  `transfer.Fetch` is simple and correct: a stale proposal is discarded before
+  any bytes change. The cost is that same-name requests wait (bounded by
+  4 x `NODE_TIMEOUT`).
+* Sync clients are pinned to the member's certificate identity with
+  `tls.Config.VerifyConnection`. Hostname verification alone would accept any
+  node's certificate for `localhost` in local runs.
+* The watermark file is written on every accepted announcement. This is about
+  four small fsynced writes per second in the lab, accepted in exchange for
+  replay protection that survives a crash.
+
+Problems encountered:
+* My first race test failed, and the test was wrong, not the code. A local
+  write v1 by `node-a` correctly *loses* to a remote v1 by `node-b`: the
+  writer tie-break makes the larger ID win. In the real flow the remote
+  version is observed when planned, so the local write becomes v2. The test
+  now models that. This confirmed that `NextVersion` must use the highest
+  *observed* version, not only the current local one.
+* A stray Windows-1252 byte (an ellipsis) in entry 4 of this log made it
+  invalid UTF-8. I replaced it with `...`.
+
+Tests:
+* `TestThreeNodesMembershipTransferAndConflict`
+* `TestAnnounceReplayIdentityAndRestart`
+* `TestDurableStateFailsClosed`
+* `TestSyncRejectsCorruptTransferAndKeepsOldVersion`
+* `TestSyncQuarantinesEquivocation`
+* `TestSyncRacesLocalWriteAndReverseOrder`
+* `TestSyncCancelDuringTransferKeepsCommittedFile`
+
+`go test -race -count=5` passes in the Linux image.
+
+Remaining limitations:
+* There are no deletions or tombstones.
+* The losing concurrent write is discarded, not kept.
+* An enrolled but dishonest node can win every conflict by advertising a
+  high version.
+* Detection is time-based (TTL), not a failure-detector guarantee.
