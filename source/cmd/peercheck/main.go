@@ -83,8 +83,8 @@ func main() {
 
 	// The tool itself checks who answers: a node must not be impersonated either.
 	client := func(certs []tls.Certificate) *http.Client {
-		return &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{
-			RootCAs: pool, Certificates: certs, ServerName: host, MinVersion: tls.VersionTLS12,
+		cfg := &tls.Config{
+			RootCAs: pool, ServerName: host, MinVersion: tls.VersionTLS12,
 			VerifyConnection: func(cs tls.ConnectionState) error {
 				if len(cs.PeerCertificates) == 0 {
 					return errors.New("no server certificate")
@@ -96,7 +96,15 @@ func main() {
 				}
 				return fmt.Errorf("server is not %s", *expect)
 			},
-		}}}
+		}
+		if len(certs) > 0 {
+			// Always present the certificate, even one the server's CA list
+			// does not name, so the SERVER has to reject a rogue certificate
+			// (the Go client would otherwise quietly send none).
+			c := certs[0]
+			cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &c, nil }
+		}
+		return &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: cfg}}
 	}
 	genuineClient := client([]tls.Certificate{genuine})
 
@@ -116,7 +124,7 @@ func main() {
 		fail(err)
 	}
 	code, body, err = do(client([]tls.Certificate{rogue}), http.MethodGet, *target+"/v1/peer/catalog", nil)
-	add(check{"certificate for " + *id + " signed by a rogue CA", "TLS handshake refused, no data",
+	add(check{"certificate for " + *id + " signed by a rogue CA (presented to the server)", "TLS handshake refused by the server, no data",
 		refused(code, err, 401), result(code, body, err)})
 
 	// 3. A real lab certificate for an identity that is not enrolled.
