@@ -219,3 +219,115 @@ A trusted certificate without a node URI gets 401.
 
 The Week 6 TCP notification path is replaced by `POST /v1/peer/events` in
 secure mode. The CW1 TCP/UDP listeners cannot be enabled there.
+
+
+## Week 10: membership, versioned catalogue and synchronisation
+
+Active only with `SECURITY_MODE=required` and a peer listener. All peer
+traffic below runs on the mTLS listener (9444). The sender is identified by
+its **verified certificate URI** and must be on `ALLOWED_PEERS`. Diagnostic
+routes `/v1/membership` and `/v1/sync` are on the client API (JWT `reader`).
+
+### Peer identities and bounds
+
+| Item | Rule |
+|---|---|
+| Enrolled identities | `ALLOWED_PEERS` (Compose: `node-a,node-b,node-c`); others get 403 on every peer route |
+| Members / stored watermarks | at most 128 (`membership.ErrCapacity`) |
+| Announce body | at most 64 KiB, unknown fields rejected, at most 32 candidates |
+| Catalogue reply | at most 4 MiB and 4096 records (`syncstate.MaxPlanRecords`) |
+| Per-file transfer | `Size` from the winning record (≤ `MAX_FILE_BYTES`), deadline 4 × `NODE_TIMEOUT` including the wait for the per-name lock |
+
+### Membership (`POST /v1/peer/announce`)
+
+```json
+{"announcement": {"id": "node-a", "address": "https://node-a:9444", "incarnation": 3, "sequence": 41},
+ "candidates": ["https://node-c:9444"]}
+```
+
+| Condition | Result |
+|---|---|
+| `announcement.id` ≠ certificate identity | 403 `identity_mismatch` |
+| identity not enrolled | 403 |
+| malformed, `http://` address, zero incarnation/sequence, too many candidates, oversize | 400, table unchanged |
+| (incarnation, sequence) not newer than the stored watermark | 409 `stale_announcement`; `LastSeen` NOT refreshed |
+| accepted | 200 with the receiver's own announcement, which the caller accepts under the receiver's verified identity |
+
+State transitions for one identity:
+
+```
+unknown --accept--> live --(no accepted announcement for PEER_TTL, local clock)--> expired
+expired --newer (inc, seq)--> live          expired --old (inc, seq)--> stays expired (409)
+```
+
+* Watermarks are kept after expiry and persisted on every acceptance
+  (`DATA_DIR/state/watermarks.json`), so they also survive a restart.
+* A node durably increments its own incarnation (`state/identity.json`) at
+  startup, before it can announce. The sequence restarts at 1 within the new
+  incarnation.
+* Candidates are third-party addresses. They are kept (at most 32) and
+  contacted **directly**. They become members only after their own mTLS
+  exchange.
+* Seeds are bootstrap hints. The Compose ring (a→b, b→c, c→a) reaches full
+  membership through candidates, and keeps working when a seed stops.
+* With a 1 s heartbeat and a 4 s TTL, a stopped peer expires 4-5 s after its
+  last accepted announcement (TTL plus up to one gossip tick of scheduling).
+  This is a detection delay, not a real-time guarantee.
+
+### Versioned catalogue (`GET /v1/peer/catalog`)
+
+The reply is a JSON array of `{"name", "size", "sha256", "version", "writer_id"}`
+(`syncstate.Versioned`), persisted in `DATA_DIR/state/catalog.json`.
+
+* A local write gets `NextVersion(max(observed, current))`: one above every
+  version seen for that name, with a uint64 overflow check. `writer_id` is
+  this node.
+* Order: higher `version` wins; at equal versions the lexicographically larger
+  `writer_id` wins. Wall-clock time is never used.
+* The same (version, writer_id) with a different size or digest is
+  **equivocation**. That name is quarantined (reported in `/v1/sync`, never
+  transferred), and the other names continue.
+* The lexicographic rule is deterministic, but it may discard a legitimate
+  concurrent update (the losing write is not kept). Deletions and tombstones
+  are out of scope.
+
+### Reconciliation (anti-entropy)
+
+The reconciler runs every `SYNC_INTERVAL`, and immediately after an accepted
+peer notification. One round:
+
+1. Snapshot the live members; at most `SYNC_WORKERS` peers at a time.
+   Peers that keep failing are backed off (doubling, capped at 30 s).
+2. Fetch the member's catalogue: mTLS client **pinned to that member's
+   certificate identity**, finite deadline, bounded body.
+3. Run `syncstate.Plan` against a stable local snapshot.
+4. For each winner:
+   * take the per-name lock (`versionBook.lock`, cancellable);
+   * **re-read the current version** and drop the proposal if it no longer
+     wins;
+   * call `transfer.Fetch` (https only, exact member host, no redirects,
+     digest and size checked in `Store.Put`);
+   * install the version only after the bytes are committed;
+   * release the lock and publish `file.synced` locally.
+5. A failed, stale or cancelled proposal leaves both the content and the
+   version unchanged.
+
+Every local write (API PUT, import) takes the same per-name lock through
+`Store.Put` and its version update (`versionedStore`). No global lock is held
+across network I/O.
+
+Trade-off: same-name requests wait for one another, and the deadline bounds
+that wait. A slow peer can therefore delay a local write to the same name by
+up to 4 × `NODE_TIMEOUT`, but never forever and never other names.
+
+### Startup repair
+
+Before networking starts, the version book is aligned with the recovered
+store:
+* files without a version are adopted as local writes;
+* a digest mismatch (a crash between `Put` and the catalogue write) becomes
+  a new local version of the bytes actually on disk;
+* entries without content are dropped.
+
+A missing `identity.json` in an existing `state/` directory, a corrupt state
+file, or another node's state stops startup (fail closed).

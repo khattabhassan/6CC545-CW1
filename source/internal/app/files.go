@@ -14,6 +14,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"path/filepath"
@@ -42,12 +43,12 @@ func (c storeCatalog) Snapshot() []model.FileMetadata {
 
 // openStore creates the node's store. With no -data-dir (CW1-style local runs
 // and tests) it uses a private temporary directory removed at shutdown.
-func openStore(ctx context.Context, c config.Config) (*storage.Store, func(), error) {
+func openStore(ctx context.Context, c config.Config) (*storage.Store, string, func(), error) {
 	dir, cleanup := c.DataDir, func() {}
 	if dir == "" {
 		tmp, err := os.MkdirTemp("", "cw2-"+c.ID+"-")
 		if err != nil {
-			return nil, nil, err
+			return nil, "", nil, err
 		}
 		dir, cleanup = tmp, func() { _ = os.RemoveAll(tmp) }
 		log.Printf("node=%s storage: no -data-dir given, using ephemeral %s", c.ID, tmp)
@@ -55,23 +56,30 @@ func openStore(ctx context.Context, c config.Config) (*storage.Store, func(), er
 	s, err := storage.New(filepath.Join(dir, "files"), c.EffectiveMaxFileBytes())
 	if err != nil {
 		cleanup()
-		return nil, nil, fmt.Errorf("storage: %w", err)
+		return nil, "", nil, fmt.Errorf("storage: %w", err)
 	}
 	// Week 8 (Task 8.6): rebuild the catalogue from committed files BEFORE any
 	// listener starts, so /healthz answering means recovery has finished.
 	if err := s.Recover(ctx); err != nil {
 		cleanup()
-		return nil, nil, fmt.Errorf("storage recovery: %w", err)
+		return nil, "", nil, fmt.Errorf("storage recovery: %w", err)
 	}
 	rep := s.LastRecovery()
 	log.Printf("node=%s storage recovered=%d temps_removed=%d skipped=%d", c.ID, rep.Recovered, rep.TempsRemoved, rep.Skipped)
-	return s, cleanup, nil
+	return s, dir, cleanup, nil
 }
 
 // importDir copies each regular file of dir into the store through the
 // verified Put path (used for synthetic demo data, replacing the CW1
 // metadata-only -seed). Files already present with the same digest are skipped.
-func importDir(ctx context.Context, s *storage.Store, dir string, onCommitted func(storage.Metadata)) error {
+// importTarget is the store, or the Week 10 versionedStore.
+type importTarget interface {
+	Put(ctx context.Context, name string, r io.Reader, size int64, sha string) (storage.Metadata, error)
+	Stat(name string) (storage.Metadata, bool)
+	MaxBytes() int64
+}
+
+func importDir(ctx context.Context, s importTarget, dir string, onCommitted func(storage.Metadata)) error {
 	if dir == "" {
 		return nil
 	}

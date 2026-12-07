@@ -50,10 +50,17 @@ type eventHub struct {
 	seen   map[string]struct{}
 	order  []string // FIFO for the bounded dedupe window
 
+	// notices is poked (non-blocking, 1 slot) when a peer notification is
+	// accepted, so Week 10 sync can reconcile at once instead of waiting.
+	notices chan struct{}
+
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 	once   sync.Once
 }
+
+// Notices is signalled after an accepted inbound peer notification.
+func (h *eventHub) Notices() <-chan struct{} { return h.notices }
 
 // SendEventFunc adapts the node's peer transport to events.Forward.
 type SendEventFunc func(ctx context.Context, peer string, e events.Event) error
@@ -64,7 +71,7 @@ func newEventHub(ctx context.Context, nodeID string, peers []string, send SendEv
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	h := &eventHub{bus: bus, nodeID: nodeID, cancel: cancel, seen: make(map[string]struct{})}
+	h := &eventHub{bus: bus, nodeID: nodeID, cancel: cancel, seen: make(map[string]struct{}), notices: make(chan struct{}, 1)}
 
 	// Subscribe both consumers BEFORE anything can publish.
 	counterSub, err := bus.Subscribe(TopicFileAdded)
@@ -84,7 +91,19 @@ func newEventHub(ctx context.Context, nodeID string, peers []string, send SendEv
 	}
 	h.consume(ctx, counterSub, func(events.Event) { h.counted.Add(1) })
 	h.consume(ctx, logSub, func(e events.Event) { h.logLine("local", e) })
-	h.consume(ctx, noticeSub, func(e events.Event) { h.logLine("peer", e) })
+	syncedSub, err := bus.Subscribe(TopicFileSynced)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	h.consume(ctx, noticeSub, func(e events.Event) {
+		h.logLine("peer", e)
+		select {
+		case h.notices <- struct{}{}:
+		default:
+		}
+	})
+	h.consume(ctx, syncedSub, func(e events.Event) { h.logLine("sync", e) })
 
 	for _, p := range peers {
 		peer := p

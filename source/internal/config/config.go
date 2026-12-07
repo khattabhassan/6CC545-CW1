@@ -64,6 +64,12 @@ type Config struct {
 	JWTAudience       string
 	PeerHTTP          string // private mTLS listener for peers, e.g. 0.0.0.0:9444
 	PeerHTTPAdvertise string // e.g. https://node-a:9444
+	// Week 10: membership and synchronisation (secure mode with a peer listener).
+	AllowedPeers   []string      // enrolled peer IDs; empty = any identity the lab CA issued
+	GossipInterval time.Duration // announcement period
+	PeerTTL        time.Duration // a member not heard from for this long expires
+	SyncInterval   time.Duration // periodic anti-entropy round
+	SyncWorkers    int           // concurrent peer reconciliations
 }
 
 const (
@@ -86,6 +92,8 @@ var envNames = map[string]string{
 	"security-mode": "SECURITY_MODE", "tls-cert": "TLS_CERT_FILE", "tls-key": "TLS_KEY_FILE", "ca": "CA_FILE",
 	"jwt-key": "JWT_KEY_FILE", "jwt-issuer": "JWT_ISSUER", "jwt-audience": "JWT_AUDIENCE",
 	"peer-http": "PEER_HTTP_ADDR", "peer-http-advertise": "PEER_HTTP_ADVERTISE",
+	"allowed-peers": "ALLOWED_PEERS", "gossip-interval": "GOSSIP_INTERVAL", "peer-ttl": "PEER_TTL",
+	"sync-interval": "SYNC_INTERVAL", "sync-workers": "SYNC_WORKERS",
 }
 
 // Parse reads flags and the process environment.
@@ -122,6 +130,11 @@ func ParseEnv(args []string, out io.Writer, lookup func(string) (string, bool)) 
 	f.StringVar(&c.JWTAudience, "jwt-audience", "cw2-api", "Week 9: required token audience [JWT_AUDIENCE]")
 	f.StringVar(&c.PeerHTTP, "peer-http", "", "Week 9: private mTLS peer listener; empty disables [PEER_HTTP_ADDR]")
 	f.StringVar(&c.PeerHTTPAdvertise, "peer-http-advertise", "", "Week 9: advertised peer URL, e.g. https://node-a:9444 [PEER_HTTP_ADVERTISE]")
+	allowed := f.String("allowed-peers", "", "Week 10: comma-separated enrolled peer IDs; empty = any lab-CA identity [ALLOWED_PEERS]")
+	f.DurationVar(&c.GossipInterval, "gossip-interval", time.Second, "Week 10: membership announcement period [GOSSIP_INTERVAL]")
+	f.DurationVar(&c.PeerTTL, "peer-ttl", 4*time.Second, "Week 10: expire a silent member after this long [PEER_TTL]")
+	f.DurationVar(&c.SyncInterval, "sync-interval", 5*time.Second, "Week 10: anti-entropy period [SYNC_INTERVAL]")
+	f.IntVar(&c.SyncWorkers, "sync-workers", 2, "Week 10: concurrent peer reconciliations, 1-8 [SYNC_WORKERS]")
 	if err := f.Parse(args); err != nil {
 		return c, err
 	}
@@ -142,6 +155,7 @@ func ParseEnv(args []string, out io.Writer, lookup func(string) (string, bool)) 
 	}
 	c.EventPeers = SplitList(*eventPeers)
 	c.PeerSeeds = SplitList(*seeds)
+	c.AllowedPeers = SplitList(*allowed)
 	return c, c.Validate()
 }
 
@@ -257,6 +271,9 @@ func (c Config) Validate() error {
 	if err := c.validateSecurity(listenOK, listenHint); err != nil {
 		return err
 	}
+	if err := c.validateSync(); err != nil {
+		return err
+	}
 	if mode == ModeContainer {
 		if c.DataDir == "" {
 			return fmt.Errorf("container mode requires DATA_DIR (a volume owned by this node)")
@@ -363,4 +380,66 @@ func (c Config) EffectiveMaxFileBytes() int64 {
 		return DefaultMaxFileBytes
 	}
 	return c.MaxFileBytes
+}
+
+// validateSync bounds the Week 10 loops. Zero values mean "default" so that
+// configurations built in code (tests) need not set them.
+func (c Config) validateSync() error {
+	if len(c.AllowedPeers) > 128 {
+		return fmt.Errorf("too many allowed peers: at most 128")
+	}
+	for _, id := range c.AllowedPeers {
+		if !ValidID(id) {
+			return fmt.Errorf("invalid allowed peer %q", id)
+		}
+	}
+	g, ttl, si, w := c.SyncTiming()
+	if g < 50*time.Millisecond || g > 10*time.Second {
+		return fmt.Errorf("invalid gossip-interval %v: 50ms..10s", g)
+	}
+	if ttl < 2*g || ttl > time.Minute {
+		return fmt.Errorf("invalid peer-ttl %v: at least 2 x gossip-interval and at most 1m", ttl)
+	}
+	if si < 100*time.Millisecond || si > 5*time.Minute {
+		return fmt.Errorf("invalid sync-interval %v: 100ms..5m", si)
+	}
+	if w < 1 || w > 8 {
+		return fmt.Errorf("invalid sync-workers %d: 1..8", w)
+	}
+	return nil
+}
+
+// SyncTiming returns the Week 10 settings with defaults applied.
+func (c Config) SyncTiming() (gossip, ttl, sync time.Duration, workers int) {
+	gossip, ttl, sync, workers = c.GossipInterval, c.PeerTTL, c.SyncInterval, c.SyncWorkers
+	if gossip == 0 {
+		gossip = time.Second
+	}
+	if ttl == 0 {
+		ttl = 4 * gossip
+	}
+	if sync == 0 {
+		sync = 5 * time.Second
+	}
+	if workers == 0 {
+		workers = 2
+	}
+	return
+}
+
+// PeerAllowed applies the enrolled-identity allow-list (empty list: any valid
+// identity the lab CA issued).
+func (c Config) PeerAllowed(id string) bool {
+	if !ValidID(id) {
+		return false
+	}
+	if len(c.AllowedPeers) == 0 {
+		return true
+	}
+	for _, a := range c.AllowedPeers {
+		if a == id {
+			return true
+		}
+	}
+	return false
 }

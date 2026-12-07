@@ -68,6 +68,23 @@ live rows are in `evidence/week09/04-*.txt` and `05-*.txt`.
 | Secrets committed or baked into the image | `/secrets/`, `**/*.key` in `.gitignore`; `secrets`, `**/*.key`, `**/*.pem` in `.dockerignore` | repo root |
 | Resource exhaustion by large headers or bodies | bearer ≤ 8 KiB; event body ≤ 16 KiB; file size bound (Week 7); server read/write timeouts | `security`, `peerMux`, `storage` |
 
+## Week 10 additions
+
+| Threat | Control | Where |
+|---|---|---|
+| A node announces itself as another node | `announcement.id` must equal the certificate URI identity (403) | `membership.Table.Accept`, `gossiper.handleAnnounce` |
+| Replay of a captured old announcement revives a dead peer | durable (incarnation, sequence) watermarks, kept after expiry and across restarts; own incarnation bumped durably before announcing | `membership`, `nodestate.go` |
+| Hearsay membership (A claims C exists at an address) | third-party addresses are only candidates until a direct mTLS exchange with that identity | `gossiper.addCandidates` |
+| Gossip floods or oversized lists | 64 KiB body, 32 candidates, 128 members, allow-list | `gossip.go` |
+| An arbitrary URL triggers a fetch | transfer URLs come only from authenticated live members; https only, exact host, no redirects, client pinned to the member's identity | `transfer.Fetch`, `syncer.clientFor` |
+| A peer serves bytes that differ from its catalogue | size + SHA-256 verified inside `Store.Put` before commit; the old version stays | `transfer`, `storage` |
+| Inconsistent records (same writer/version, different content) | quarantined and reported, never resolved by hash | `syncstate`, `versionBook.quarantine` |
+| Stale proposal overwrites a newer write | per-name ownership held through fetch and version update, with a re-check under the lock | `syncer.apply`, `versionedStore` |
+
+Still out of scope: Byzantine behaviour by an enrolled node. It can advertise
+a higher version and win every conflict. Authentication tells us *who* wrote
+a record, not whether its content is honest.
+
 ## Residual risks and limitations (stated, not solved)
 
 * **R1 Shared HS256 key.** Every node holds `jwt.key`, so a compromised

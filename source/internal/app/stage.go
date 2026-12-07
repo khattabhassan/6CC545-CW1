@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	pb "example.edu/6cc545/cw1/api/files/v1"
 	"example.edu/6cc545/cw1/internal/config"
 	"example.edu/6cc545/cw1/internal/events"
@@ -14,6 +13,7 @@ import (
 	"example.edu/6cc545/cw1/internal/rpcfiles"
 	"example.edu/6cc545/cw1/internal/state"
 	"example.edu/6cc545/cw1/internal/storage"
+	"fmt"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"io"
@@ -25,7 +25,7 @@ import (
 	"time"
 )
 
-func base(c config.Config, mux *http.ServeMux, hub *eventHub, store *storage.Store) *state.Registry {
+func base(c config.Config, mux *http.ServeMux, hub *eventHub, store *storage.Store, files httpapi.FileStore) *state.Registry {
 	reg := state.NewRegistry()
 	mux.HandleFunc("/v1/status", httpapi.StatusResource(state.NewStatus()))
 	mux.HandleFunc("/v1/peers", httpapi.Peers(reg))
@@ -33,7 +33,7 @@ func base(c config.Config, mux *http.ServeMux, hub *eventHub, store *storage.Sto
 	// metadata-only registration is gone: file.added now follows a verified
 	// content commit (publishCommitted).
 	mux.HandleFunc("/v1/files", httpapi.FileList(store))
-	mux.HandleFunc("/v1/files/{name}", httpapi.FileContent(store, func(m storage.Metadata) any {
+	mux.HandleFunc("/v1/files/{name}", httpapi.FileContent(files, func(m storage.Metadata) any {
 		return publishCommitted(hub, m)
 	}))
 	mux.HandleFunc("/v1/events", func(w http.ResponseWriter, r *http.Request) {
@@ -137,6 +137,7 @@ func wireIPC(ctx context.Context, c config.Config, mux *http.ServeMux, hub *even
 }
 
 func CheckStage(c config.Config) error { return nil }
+
 // Wire loads the security material (Week 9) and wires the node.
 func Wire(ctx context.Context, c config.Config, mux *http.ServeMux) (func(), error) {
 	k, err := loadSecurity(c)
@@ -149,7 +150,7 @@ func Wire(ctx context.Context, c config.Config, mux *http.ServeMux) (func(), err
 func wire(ctx context.Context, c config.Config, mux *http.ServeMux, k *securityKit) (func(), error) {
 	// The ONE store and the ONE event bus of this node, created before any
 	// handler can use them.
-	store, storeCleanup, e := openStore(ctx, c)
+	store, baseDir, storeCleanup, e := openStore(ctx, c)
 	if e != nil {
 		return nil, e
 	}
@@ -165,30 +166,51 @@ func wire(ctx context.Context, c config.Config, mux *http.ServeMux, k *securityK
 		storeCleanup()
 		return nil, e
 	}
-	if e = importDir(ctx, store, c.ImportDir, func(m storage.Metadata) { publishCommitted(hub, m) }); e != nil {
+	// Week 10 (secure mode with a peer listener): durable state, versions,
+	// membership and sync, all prepared BEFORE any listener starts.
+	var files httpapi.FileStore = store
+	var importer importTarget = store
+	var w10 *week10
+	fail := func(e error) (func(), error) {
 		hub.Stop()
 		storeCleanup()
 		return nil, e
 	}
-	reg := base(c, mux, hub, store)
+	if k != nil && c.PeerHTTP != "" {
+		if w10, e = prepareWeek10(ctx, c, k, baseDir, store, hub); e != nil {
+			return fail(e)
+		}
+		vs := versionedStore{Store: store, book: w10.book}
+		files, importer = vs, vs
+	}
+	if e = importDir(ctx, importer, c.ImportDir, func(m storage.Metadata) { publishCommitted(hub, m) }); e != nil {
+		return fail(e)
+	}
+	reg := base(c, mux, hub, store, files)
 	registerSeedPeers(c, reg)
+	if w10 != nil {
+		if e = w10.attach(c, reg, peerClient, mux); e != nil {
+			return fail(e)
+		}
+	}
 	ipcStop, e := wireIPC(ctx, c, mux, hub)
 	if e != nil {
-		hub.Stop()
-		storeCleanup()
-		return nil, e
+		return fail(e)
 	}
-	peerStop, e := servePeerHTTP(c, k, hub, store)
+	peerStop, e := servePeerHTTP(c, k, hub, store, w10)
 	if e != nil {
 		ipcStop()
-		hub.Stop()
-		storeCleanup()
-		return nil, e
+		return fail(e)
+	}
+	loopsStop := func() {}
+	if w10 != nil {
+		loopsStop = w10.start(ctx)
 	}
 	// Shutdown order: transports first (no new inbound events), then the bus,
 	// then outbound peer connections, then storage cleanup (only removes an
 	// ephemeral directory).
 	stopIPC := func() {
+		loopsStop() // gossip and sync first: in-flight fetches are cancelled, old files kept
 		ipcStop()
 		peerStop()
 		hub.Stop()
@@ -244,7 +266,7 @@ func wire(ctx context.Context, c config.Config, mux *http.ServeMux, k *securityK
 // only). tls.NewListener with RequireAndVerifyClientCert refuses a handshake
 // without a trusted client certificate; requirePeer then demands a node
 // identity. The listener is never started without TLS.
-func servePeerHTTP(c config.Config, k *securityKit, hub *eventHub, store *storage.Store) (func(), error) {
+func servePeerHTTP(c config.Config, k *securityKit, hub *eventHub, store *storage.Store, w10 *week10) (func(), error) {
 	if c.PeerHTTP == "" {
 		return func() {}, nil
 	}
@@ -256,7 +278,7 @@ func servePeerHTTP(c config.Config, k *securityKit, hub *eventHub, store *storag
 		return nil, err
 	}
 	srv := &http.Server{
-		Handler:           requirePeer(peerMux(c, hub, store)),
+		Handler:           requirePeer(c, peerMux(c, hub, store, w10)),
 		ReadHeaderTimeout: c.Timeout,
 		ReadTimeout:       2 * c.Timeout,
 		WriteTimeout:      2 * c.Timeout,

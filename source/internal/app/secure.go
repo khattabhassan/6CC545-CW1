@@ -145,12 +145,18 @@ type peerCtxKey struct{}
 // requirePeer runs next only for a verified mTLS client certificate that
 // carries a node identity. The TLS listener already refused connections
 // without a trusted certificate; this is the second, per-request check.
-func requirePeer(next http.Handler) http.Handler {
+func requirePeer(c config.Config, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, err := security.PeerIdentity(r.TLS)
 		if err != nil {
 			log.Printf("peer reject path=%s reason=%q", r.URL.Path, err.Error())
 			httpapi.ErrorJSON(w, http.StatusUnauthorized, "peer_certificate_required")
+			return
+		}
+		// Week 10: enrolled-identity allow-list (ALLOWED_PEERS).
+		if !c.PeerAllowed(id) {
+			log.Printf("peer reject path=%s identity=%s reason=%q", r.URL.Path, id, "not an enrolled peer")
+			httpapi.ErrorJSON(w, http.StatusForbidden, "peer_not_allowed")
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), peerCtxKey{}, id)))
@@ -163,7 +169,7 @@ func peerID(r *http.Request) string { id, _ := r.Context().Value(peerCtxKey{}).(
 const maxPeerEventBytes = 16 << 10
 
 // peerMux holds the routes served only on the mTLS peer listener.
-func peerMux(c config.Config, hub *eventHub, store *storage.Store) *http.ServeMux {
+func peerMux(c config.Config, hub *eventHub, store *storage.Store, w10 *week10) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { httpapi.ErrorJSON(w, 404, "not_found") })
 	// Event notifications (Week 6) arrive here instead of plaintext TCP. The
@@ -207,6 +213,17 @@ func peerMux(c config.Config, hub *eventHub, store *storage.Store) *http.ServeMu
 		}
 		content.ServeHTTP(w, r)
 	})
+	if w10 != nil {
+		mux.HandleFunc("/v1/peer/announce", w10.gossip.handleAnnounce)
+		mux.HandleFunc("/v1/peer/catalog", func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet {
+				w.Header().Set("Allow", http.MethodGet)
+				httpapi.ErrorJSON(w, 405, "method_not_allowed")
+				return
+			}
+			httpapi.WriteJSON(w, 200, w10.book.Snapshot())
+		})
+	}
 	return mux
 }
 

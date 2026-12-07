@@ -44,6 +44,20 @@ listener opens**:
 * `TCP_ADDR`/`UDP_ADDR` set (plaintext CW1 transports);
 * an `http://` advertise URL.
 
+### Week 10 membership and synchronisation settings
+
+| Flag | Environment | Default | Rule |
+|---|---|---|---|
+| `-allowed-peers` | `ALLOWED_PEERS` | empty (= any identity issued by the lab CA) | Comma list of up to 128 node IDs; all other identities get 403 on the peer listener. |
+| `-gossip-interval` | `GOSSIP_INTERVAL` | `1s` | 50 ms to 10 s. |
+| `-peer-ttl` | `PEER_TTL` | `4s` | At least 2 × the gossip interval, at most 1 min. |
+| `-sync-interval` | `SYNC_INTERVAL` | `5s` | 100 ms to 5 min. |
+| `-sync-workers` | `SYNC_WORKERS` | `2` | 1 to 8 concurrent peer reconciliations. |
+
+Week 10 runs only with `SECURITY_MODE=required` and `PEER_HTTP_ADDR`. Its
+durable state lives in `DATA_DIR/state/` (`identity.json`,
+`watermarks.json`, `catalog.json`).
+
 In secure mode `EVENT_PEERS` lists peer listeners (`node-b:9444`), and
 notifications travel over mutual TLS. `PEER_SEEDS` may be `https://node-b:9444`:
 the peer's gRPC endpoint is then the same service name with this node's gRPC
