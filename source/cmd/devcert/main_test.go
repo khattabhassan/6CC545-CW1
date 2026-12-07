@@ -42,6 +42,17 @@ func TestGenerateAndRefuseOverwrite(t *testing.T) {
 	if len(b) != 32 {
 		t.Fatal("JWT key length")
 	}
+	priv, _ := os.ReadFile(filepath.Join(d, "token-signing.key"))
+	if blk, _ := pem.Decode(priv); blk == nil || blk.Type != "EC PRIVATE KEY" {
+		t.Fatal("token signing key")
+	}
+	pub, _ := os.ReadFile(filepath.Join(d, "token-signing.pub"))
+	if blk, _ := pem.Decode(pub); blk == nil || blk.Type != "PUBLIC KEY" {
+		t.Fatal("token public key")
+	}
+	if _, e := os.Stat(filepath.Join(d, "revoked.txt")); e != nil {
+		t.Fatal("revocation file")
+	}
 	block, _ := pem.Decode(caPEM)
 	if block == nil {
 		t.Fatal("PEM")

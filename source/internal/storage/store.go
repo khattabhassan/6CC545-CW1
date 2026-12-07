@@ -283,6 +283,29 @@ func (s *Store) Open(name string) (io.ReadCloser, Metadata, error) {
 	return io.NopCloser(bytes.NewReader(b)), m, nil
 }
 
+// Delete removes a committed file. Readers see the file or not-found, never a
+// partial state (the same lock as the commit rename). A missing file is
+// os.ErrNotExist.
+func (s *Store) Delete(ctx context.Context, name string) error {
+	if err := ValidateName(name); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.files[name]; !ok {
+		return fmt.Errorf("file %q: %w", name, os.ErrNotExist)
+	}
+	if err := os.Remove(filepath.Join(s.root, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("delete: %w", err)
+	}
+	delete(s.files, name)
+	syncDir(s.root)
+	return nil
+}
+
 // Stat returns committed metadata without reading content.
 func (s *Store) Stat(name string) (Metadata, bool) {
 	s.mu.RLock()

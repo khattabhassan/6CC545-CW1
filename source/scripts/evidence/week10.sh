@@ -33,8 +33,11 @@ except Exception: print('$n unreachable')"
 entry() { # node name -> (version, writer, sha) from /v1/sync
   $CURL -m 3 -H "Authorization: Bearer $R" "https://localhost:$(port "$1")/v1/sync" | python -c "import sys,json
 d=json.load(sys.stdin); e=[x for x in d['catalog'] if x['name']=='$2']
-print('$1 $2', ('version=%d writer=%s sha256=%s' % (e[0]['version'], e[0]['writer_id'], e[0]['sha256'])) if e else 'absent')"; }
-tok() { (cd source && go run ./cmd/devtoken -key ../secrets/jwt.key "$@"); }
+print('$1 $2', ('version=%d writer=%s sha256=%s%s' % (e[0]['version'], e[0]['writer_id'], e[0]['sha256'], ' DELETED' if e[0].get('deleted') else '')) if e else 'absent')"; }
+del() { # node name label token
+  echo "\$ curl $3 -X DELETE https://localhost:$(port "$1")/v1/files/$2   # $1"
+  $CURL -w '\n[HTTP %{http_code}]\n' -H "Authorization: Bearer $4" -X DELETE "https://localhost:$(port "$1")/v1/files/$2"; echo; }
+tok() { (cd source && go run ./cmd/devtoken -key ../secrets/token-signing.key "$@"); }
 
 [ -f secrets/ca.crt ] || { echo "run cmd/devcert first"; exit 1; }
 
@@ -76,24 +79,64 @@ W=$(tok -role writer -sub w10-writer -ttl 15m)
   get node-b /v1/sync
 } > "$OUT/03-transfer.txt" 2>&1
 
+ORIG=$(cat secrets/revoked.txt)
 { hdr
-  echo "# Concurrent writes of ONE name on node-b and node-c (no coordinator):"
-  put node-b plan.txt "plan from node-b" & put node-c plan.txt "plan from node-c" & wait
+  echo "# Equal-version conflict, made certain: node-c is cut off from its peers by revoking"
+  echo "# its certificate (REVOKED_FILE is re-read every 2 s; A and B then refuse node-c in the"
+  echo "# TLS handshake). node-c still serves its own clients."
+  SER=$(openssl x509 -in secrets/node-c/server.crt -noout -serial | cut -d= -f2)
+  echo "\$ openssl x509 -in secrets/node-c/server.crt -noout -serial >> secrets/revoked.txt   # $SER"
+  echo "serial=$SER" >> secrets/revoked.txt
   sleep 8
-  echo "# Decision on every node (higher version wins, then larger writer_id):"
-  for n in node-a node-b node-c; do entry $n plan.txt; done; echo
-  for n in node-a node-b node-c; do get $n /v1/files/plan.txt; done
-  echo "# Repeated decision after two more anti-entropy rounds (stable):"
-  sleep 11
-  for n in node-a node-b node-c; do entry $n plan.txt; done; echo
-  echo "# A later write on node-a gets a HIGHER version than anything it observed, and wins everywhere:"
-  put node-a plan.txt "plan revised on node-a"
+  members
+  docker compose $F logs --no-color | grep -E 'revocation list reloaded|own certificate is revoked|membership expire id=node-c'; echo
+  echo "# node-c's handshakes are refused by its peers (last lines of node-a's log):"
+  docker compose $F logs --no-color node-a | grep 'certificate revoked' | tail -3; echo
+  echo "# Partitioned: one write of plan.txt on node-b, one on node-c. Neither sees the other:"
+  put node-b plan.txt "plan from node-b"
+  put node-c plan.txt "plan from node-c"
   sleep 7
   for n in node-a node-b node-c; do entry $n plan.txt; done; echo
+  echo "# Heal: the serial line is commented out (Docker Desktop bind mounts can serve a shrunk"
+  echo "# file late, so the file only grows during the run; the original is put back at the end)."
+  echo "\$ edit secrets/revoked.txt: serial=$SER -> # restored: serial=$SER"
+  printf '%s\n# restored: serial=%s\n' "$ORIG" "$SER" > secrets/revoked.txt
+  sleep 16
+  members
+  echo "# Decision on every node: both writes are version 1, so the larger writer_id (node-c)"
+  echo "# wins. The losing write is NOT discarded: it is kept as plan.txt.conflict-node-b."
+  echo "# The copy is an ordinary local write: if two nodes both make it, the later one gets a"
+  echo "# higher version. The bytes are the same, and every node ends with the same record."
+  for n in node-a node-b node-c; do entry $n plan.txt; entry $n plan.txt.conflict-node-b; done; echo
+  for n in node-a node-b node-c; do get $n /v1/files/plan.txt; get $n /v1/files/plan.txt.conflict-node-b; done
+  docker compose $F logs --no-color | grep -E 'sync CONFLICT|sync committed name=plan.txt'; echo
+  echo "# Repeated decision after two more anti-entropy rounds (stable; no copy of a copy):"
+  sleep 11
+  for n in node-a node-b node-c; do entry $n plan.txt; entry $n plan.txt.conflict-node-b; done; echo
+  echo "# A later write on node-a gets a HIGHER version than anything it observed, and wins"
+  echo "# everywhere. That is an update, not a conflict, so no new copy is made:"
+  put node-a plan.txt "plan revised on node-a"
+  sleep 7
+  for n in node-a node-b node-c; do entry $n plan.txt; done
+  echo "\$ curl <reader> https://localhost:8441/v1/sync | count of conflict copies"
+  $CURL -H "Authorization: Bearer $R" https://localhost:8441/v1/sync | python -c "import sys,json; print(sorted(x['name'] for x in json.load(sys.stdin)['catalog'] if '.conflict-' in x['name']))"; echo
   echo "# A bad integrity claim is rejected and changes nothing anywhere:"
   printf 'tampered' > .w10.tmp
   echo "\$ curl <writer> -X PUT -H 'X-Content-SHA256: <digest of different bytes>' ... /v1/files/plan.txt"
   $CURL -H "Authorization: Bearer $W" -H "X-Content-SHA256: $(printf 'other' | sha256sum | cut -d' ' -f1)" -X PUT --data-binary @.w10.tmp https://localhost:8441/v1/files/plan.txt; echo; rm -f .w10.tmp
+  for n in node-a node-b node-c; do entry $n plan.txt; done; echo
+  echo "# Delete is a versioned tombstone (version above the one it removes). A reader may not"
+  echo "# delete; a writer's DELETE on node-b removes the file on every node:"
+  del node-b plan.txt "<reader>" "$R"
+  del node-b plan.txt "<writer>" "$W"
+  sleep 7
+  for n in node-a node-b node-c; do entry $n plan.txt; done; echo
+  for n in node-a node-b node-c; do get $n /v1/files/plan.txt; done
+  docker compose $F logs --no-color | grep -E 'delete name=plan.txt|sync deleted name=plan.txt'; echo
+  del node-a plan.txt "<writer>" "$W"
+  echo "# Writing the name again later gives a version above the tombstone, so it comes back everywhere:"
+  put node-c plan.txt "plan restored on node-c"
+  sleep 7
   for n in node-a node-b node-c; do entry $n plan.txt; done; echo
 } > "$OUT/04-conflicts.txt" 2>&1
 
@@ -141,4 +184,5 @@ W=$(tok -role writer -sub w10-writer -ttl 15m)
   members
   run docker compose $F down
 } > "$OUT/05-failure-recovery.txt" 2>&1
+printf '%s\n' "$ORIG" > secrets/revoked.txt   # deployment is down: restore the original list
 echo "done: $OUT"

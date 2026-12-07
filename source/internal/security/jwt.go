@@ -2,6 +2,10 @@ package security
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"log"
@@ -27,10 +31,33 @@ type Claims struct {
 	Role string `json:"role"`
 	jwt.RegisteredClaims
 }
+
+// TokenValidator verifies client tokens. With PublicKey set it accepts ES256
+// only and needs no secret: the node can verify tokens but cannot create them
+// (the private signing key stays with the issuer). Otherwise it uses the HS256
+// shared Key of the Week 9 teaching contract.
 type TokenValidator struct {
 	Key              []byte
+	PublicKey        *ecdsa.PublicKey
 	Issuer, Audience string
 	Now              func() time.Time
+}
+
+// ParseES256PublicKey reads a PEM "PUBLIC KEY" holding a P-256 ECDSA key.
+func ParseES256PublicKey(b []byte) (*ecdsa.PublicKey, error) {
+	blk, _ := pem.Decode(b)
+	if blk == nil || blk.Type != "PUBLIC KEY" {
+		return nil, errors.New("not a PEM PUBLIC KEY")
+	}
+	k, err := x509.ParsePKIXPublicKey(blk.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	ec, ok := k.(*ecdsa.PublicKey)
+	if !ok || ec.Curve != elliptic.P256() {
+		return nil, errors.New("token key must be an ECDSA P-256 public key (ES256)")
+	}
+	return ec, nil
 }
 
 // allows reports whether a token role satisfies the required role.
@@ -45,13 +72,18 @@ func allows(have, required string) bool {
 	return false
 }
 
-// Validate checks configuration, then signature (HS256 only, key chosen by the
-// server, never by the token), then exp/nbf/iss/aud, then sub and role.
+// Validate checks configuration, then signature (ES256 with PublicKey, else
+// HS256; one algorithm only, key chosen by the server, never by the token),
+// then exp/nbf/iss/aud, then sub and role.
 // Invalid credentials return ErrUnauthenticated; a valid token with an
 // insufficient role returns ErrForbidden.
 func (v TokenValidator) Validate(raw, requiredRole string) (Claims, error) {
-	if len(v.Key) < MinKeyBytes || v.Issuer == "" || v.Audience == "" {
+	if (v.PublicKey == nil && len(v.Key) < MinKeyBytes) || v.Issuer == "" || v.Audience == "" {
 		return Claims{}, fmt.Errorf("%w: validator misconfigured", ErrUnauthenticated)
+	}
+	method, key := "HS256", any(v.Key)
+	if v.PublicKey != nil {
+		method, key = "ES256", any(v.PublicKey)
 	}
 	if requiredRole != RoleReader && requiredRole != RoleWriter {
 		return Claims{}, fmt.Errorf("%w: unsupported required role", ErrForbidden)
@@ -65,8 +97,8 @@ func (v TokenValidator) Validate(raw, requiredRole string) (Claims, error) {
 	}
 	var c Claims
 	tok, err := jwt.ParseWithClaims(raw, &c,
-		func(*jwt.Token) (any, error) { return v.Key, nil },
-		jwt.WithValidMethods([]string{"HS256"}),
+		func(*jwt.Token) (any, error) { return key, nil },
+		jwt.WithValidMethods([]string{method}),
 		jwt.WithIssuer(v.Issuer),
 		jwt.WithAudience(v.Audience),
 		jwt.WithExpirationRequired(),

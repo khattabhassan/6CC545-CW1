@@ -20,7 +20,7 @@ N=${N:-120}
 DELAY=${DELAY:-2s}
 CURL="curl -sS -m 10 --ssl-no-revoke --cacert secrets/ca.crt"
 hdr() { echo "commit: $(git rev-parse HEAD)"; echo "date:   $(date -u '+%Y-%m-%dT%H:%M:%SZ') (UTC)"; echo "cwd:    submission root"; echo; }
-tok() { (cd source && go run ./cmd/devtoken -key ../secrets/jwt.key "$@"); }
+tok() { (cd source && go run ./cmd/devtoken -key ../secrets/token-signing.key "$@"); }
 # show NODE PORT: the event counters of one node (the 32 recent log lines are left out).
 show() {
   echo "\$ curl -H 'Authorization: Bearer <reader>' https://localhost:$2/v1/events   ($1)"

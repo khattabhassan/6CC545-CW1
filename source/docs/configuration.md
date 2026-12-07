@@ -30,7 +30,9 @@ half-configured.
 | `-security-mode` | `SECURITY_MODE` | `off` | `off` (CW1 plaintext lab, regression only) or `required`. |
 | `-tls-cert` / `-tls-key` | `TLS_CERT_FILE` / `TLS_KEY_FILE` | empty | This node's PEM certificate and key. The URI SAN `spiffe://cw2.local/<id>` must equal `NODE_ID`, or startup fails. |
 | `-ca` | `CA_FILE` | empty | Lab CA bundle. Trusted for peer certificates and for verifying this node's own certificate. |
-| `-jwt-key` | `JWT_KEY_FILE` | empty | HS256 key file of 32 to 4096 bytes. |
+| `-jwt-public-key` | `JWT_PUBLIC_KEY_FILE` | empty | ES256 (P-256) public key, PEM `PUBLIC KEY`. Used by `compose.secure.yaml`: the node can verify tokens but not create them. |
+| `-jwt-key` | `JWT_KEY_FILE` | empty | HS256 key file of 32 to 4096 bytes (Week 9 teaching mode). Exactly one of the two key settings must be set. |
+| `-revoked` | `REVOKED_FILE` | empty (off) | Revoked certificate serials, hex, one per line (`serial=` prefix, `:` separators and `#` comments allowed; at most 64 KiB). Re-read every 2 s; on a read or parse error the last good list stays. Only with `required`. |
 | `-jwt-issuer` / `-jwt-audience` | `JWT_ISSUER` / `JWT_AUDIENCE` | `cw2-lab` / `cw2-api` | Exact required `iss` / `aud`. |
 | `-peer-http` | `PEER_HTTP_ADDR` | empty (off) | Private mutual-TLS peer listener (e.g. `0.0.0.0:9444`). Allowed only with `required`. |
 | `-peer-http-advertise` | `PEER_HTTP_ADVERTISE` | empty | `https://node-a:9444`. Required in container mode when the peer listener is on. |
@@ -39,7 +41,10 @@ With `SECURITY_MODE=required`, the following stop the process **before any
 listener opens**:
 * any of the files missing, unreadable or malformed;
 * a key that does not match its certificate;
-* a JWT key shorter than 32 bytes;
+* a JWT key shorter than 32 bytes, a public key that is not P-256, or both
+  `JWT_KEY_FILE` and `JWT_PUBLIC_KEY_FILE` set;
+* a revocation file that is missing or malformed, or that lists this node's
+  own certificate;
 * a certificate identity different from `NODE_ID`, or one that does not chain
   to `CA_FILE`;
 * `TCP_ADDR`/`UDP_ADDR` set (plaintext CW1 transports);

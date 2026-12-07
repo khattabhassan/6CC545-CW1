@@ -144,3 +144,30 @@ func TestDemoSlowConsumerBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestTokenKeyChoice(t *testing.T) {
+	base := map[string]string{"SECURITY_MODE": "required", "TLS_CERT_FILE": "c.crt", "TLS_KEY_FILE": "c.key", "CA_FILE": "ca.crt"}
+	with := func(kv ...string) map[string]string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	c, err := ParseEnv(nil, io.Discard, env(with("JWT_PUBLIC_KEY_FILE", "jwt.pub", "REVOKED_FILE", "revoked.txt")))
+	if err != nil || c.JWTPublicKeyFile != "jwt.pub" || c.RevocationFile != "revoked.txt" {
+		t.Fatalf("ES256 config rejected: %v %+v", err, c)
+	}
+	if _, err := ParseEnv(nil, io.Discard, env(with("JWT_PUBLIC_KEY_FILE", "jwt.pub", "JWT_KEY_FILE", "jwt.key"))); err == nil {
+		t.Fatal("both token keys accepted")
+	}
+	if _, err := ParseEnv(nil, io.Discard, env(with())); err == nil || !strings.Contains(err.Error(), "JWT_KEY_FILE") {
+		t.Fatalf("no token key: %v", err)
+	}
+	if _, err := ParseEnv(nil, io.Discard, env(map[string]string{"REVOKED_FILE": "revoked.txt"})); err == nil {
+		t.Fatal("revocation without security accepted")
+	}
+}

@@ -88,7 +88,7 @@ cd source && go run ./cmd/devcert -out ../secrets && cd ..   # once; refuses to 
 docker compose down                                         # stop the plaintext lab
 docker compose -f compose.secure.yaml up --build -d
 curl --cacert secrets/ca.crt https://localhost:8441/healthz  # Windows curl: add --ssl-no-revoke
-TOKEN=$(cd source && go run ./cmd/devtoken -key ../secrets/jwt.key -role reader -ttl 5m)
+TOKEN=$(cd source && go run ./cmd/devtoken -key ../secrets/token-signing.key -role reader -ttl 5m)
 curl --cacert secrets/ca.crt -H "Authorization: Bearer $TOKEN" https://localhost:8441/v1/files
 docker compose -f compose.secure.yaml down
 ```
@@ -125,8 +125,9 @@ docker compose -f compose.secure.yaml down
  files/ + state/   files/ + state/   files/ + state/        (state = incarnation,
                                                              watermarks, versions)
 
- /run/secrets (read-only, per node): ca.crt, jwt.key, own server.crt/.key
- The CA private key stays on the host and is never mounted.
+ /run/secrets (read-only, per node): ca.crt, jwt.pub (ES256 public key),
+ revoked.txt (re-read every 2 s), own server.crt/.key.
+ The CA private key and the token signing key stay on the host, never mounted.
 
  Bootstrap seeds only (a ring): node-a -> node-b -> node-c -> node-a.
  After the first gossip rounds every node knows both others, authenticated by

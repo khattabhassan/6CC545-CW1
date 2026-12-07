@@ -29,7 +29,14 @@ type Versioned struct {
 	storage.Metadata
 	Version  uint64 `json:"version"`
 	WriterID string `json:"writer_id"`
+	// Deleted marks a tombstone: the name was deleted at this version. It is
+	// ordered like any other version, so a delete wins over older writes and
+	// loses to newer ones, and it carries no content (size 0, EmptySHA256).
+	Deleted bool `json:"deleted,omitempty"`
 }
+
+// EmptySHA256 is the digest of no bytes, the digest of every tombstone.
+const EmptySHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 var writerPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 
@@ -49,6 +56,9 @@ func (v Versioned) Validate() error {
 	}
 	if !writerPattern.MatchString(v.WriterID) {
 		return fmt.Errorf("%w: writer id", ErrInvalidRecord)
+	}
+	if v.Deleted && (v.Size != 0 || v.SHA256 != EmptySHA256) {
+		return fmt.Errorf("%w: a tombstone carries no content", ErrInvalidRecord)
 	}
 	return nil
 }
@@ -74,7 +84,7 @@ func Compare(a, b Versioned) (int, error) {
 	case a.WriterID < b.WriterID:
 		return -1, nil
 	}
-	if a.Size != b.Size || a.SHA256 != b.SHA256 {
+	if a.Size != b.Size || a.SHA256 != b.SHA256 || a.Deleted != b.Deleted {
 		return 0, fmt.Errorf("%w: %s v%d by %s", ErrEquivocation, a.Name, a.Version, a.WriterID)
 	}
 	return 0, nil

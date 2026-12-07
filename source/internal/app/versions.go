@@ -198,7 +198,9 @@ func (b *versionBook) commit(v syncstate.Versioned) error {
 //     between Store.Put and the catalogue write) becomes a new local version
 //     of the bytes actually on disk, so peers never fetch bytes that do not
 //     match the advertised digest;
-//   - a version entry without a stored file is dropped.
+//   - a version entry without a stored file is dropped;
+//   - a tombstone whose file is still stored (a crash between the tombstone
+//     and the file removal) finishes the delete.
 func (b *versionBook) repair(ctx context.Context, s *storage.Store) error {
 	files, err := s.Snapshot()
 	if err != nil {
@@ -206,8 +208,15 @@ func (b *versionBook) repair(ctx context.Context, s *storage.Store) error {
 	}
 	present := map[string]bool{}
 	for _, m := range files {
-		present[m.Name] = true
 		cur, ok := b.Get(m.Name)
+		if ok && cur.Deleted {
+			if err := s.Delete(ctx, m.Name); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			log.Printf("node=%s versions repair name=%s: finished interrupted delete (tombstone v%d)", b.nodeID, m.Name, cur.Version)
+			continue
+		}
+		present[m.Name] = true
 		if ok && cur.SHA256 == m.SHA256 && cur.Size == m.Size {
 			continue
 		}
@@ -222,8 +231,8 @@ func (b *versionBook) repair(ctx context.Context, s *storage.Store) error {
 	}
 	b.mu.Lock()
 	var gone []string
-	for n := range b.entries {
-		if !present[n] {
+	for n, e := range b.entries {
+		if !present[n] && !e.Deleted { // tombstones never have content
 			gone = append(gone, n)
 			delete(b.entries, n)
 		}
@@ -263,4 +272,44 @@ func (v versionedStore) Put(ctx context.Context, name string, r io.Reader, size 
 		log.Printf("node=%s version update for %s failed after commit: %v", v.book.nodeID, name, err)
 	}
 	return m, nil
+}
+
+// Delete records a tombstone for name and removes its bytes, holding the name
+// lock through both. The tombstone is committed FIRST: if the node stops in
+// between, startup repair finishes the removal; the reverse order could
+// resurrect the file from a peer. A missing or already deleted name is
+// os.ErrNotExist.
+func (v versionedStore) Delete(ctx context.Context, name string) error {
+	if err := storage.ValidateName(name); err != nil {
+		return err
+	}
+	unlock, err := v.book.lock(ctx, name)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if cur, ok := v.book.Get(name); !ok || cur.Deleted {
+		return fmt.Errorf("file %q: %w", name, os.ErrNotExist)
+	}
+	t, err := v.book.nextLocal(storage.Metadata{Name: name, SHA256: syncstate.EmptySHA256})
+	if err != nil {
+		return err
+	}
+	t.Deleted = true
+	if err := v.book.commit(t); err != nil {
+		return err
+	}
+	if err := v.Store.Delete(ctx, name); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	log.Printf("node=%s delete name=%s tombstone version=%d", v.book.nodeID, name, t.Version)
+	return nil
+}
+
+// conflictName is where the losing side of an equal-version conflict is kept,
+// e.g. plan.txt -> plan.txt.conflict-node-b. ok is false if the name would
+// not be valid (too long).
+func conflictName(name, loser string) (string, bool) {
+	n := name + ".conflict-" + loser
+	return n, storage.ValidateName(n) == nil
 }

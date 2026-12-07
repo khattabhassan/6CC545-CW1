@@ -18,7 +18,7 @@ ROOT_W=$(pwd -W 2>/dev/null || pwd)
 MODCACHE=$(go env GOMODCACHE | sed 's#\\#/#g')
 CURL="curl -sS -m 10 --ssl-no-revoke --cacert secrets/ca.crt"
 hdr() { echo "commit: $(git rev-parse HEAD)"; echo "date:   $(date -u '+%Y-%m-%dT%H:%M:%SZ') (UTC)"; echo "cwd:    submission root"; echo; }
-tok() { (cd source && go run ./cmd/devtoken -key ../secrets/jwt.key "$@"); }
+tok() { (cd source && go run ./cmd/devtoken -key ../secrets/token-signing.key "$@"); }
 members() {
   $CURL -H "Authorization: Bearer $R" "https://localhost:$1/v1/membership" | python -c '
 import json, sys

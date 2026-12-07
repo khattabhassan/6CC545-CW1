@@ -36,6 +36,11 @@ import (
 	"example.edu/6cc545/cw1/internal/rpcfiles"
 	"example.edu/6cc545/cw1/internal/security"
 	"example.edu/6cc545/cw1/internal/storage"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/peer"
+	"google.golang.org/grpc/status"
 )
 
 // securityKit holds the loaded, validated security material of one node.
@@ -45,6 +50,7 @@ type securityKit struct {
 	peerServerTLS *tls.Config // RequireAndVerifyClientCert
 	peerClientTLS *tls.Config // this node's certificate + lab CA
 	selfID        string      // URI identity in this node's own certificate
+	revoked       *security.RevocationList
 }
 
 // maxJWTKeyBytes bounds the key file read; a real key is 32-64 bytes.
@@ -57,14 +63,30 @@ func loadSecurity(c config.Config) (*securityKit, error) {
 	if !c.Secure() {
 		return nil, nil
 	}
-	key, err := readBounded(c.JWTKeyFile, maxJWTKeyBytes)
-	if err != nil {
-		return nil, fmt.Errorf("JWT key: %w", err)
+	k := &securityKit{validator: security.TokenValidator{Issuer: c.JWTIssuer, Audience: c.JWTAudience}}
+	if c.JWTPublicKeyFile != "" {
+		// ES256: this node can verify tokens but holds no key that creates them.
+		b, err := readBounded(c.JWTPublicKeyFile, maxJWTKeyBytes)
+		if err != nil {
+			return nil, fmt.Errorf("JWT public key: %w", err)
+		}
+		if k.validator.PublicKey, err = security.ParseES256PublicKey(b); err != nil {
+			return nil, fmt.Errorf("JWT public key: %w", err)
+		}
+	} else {
+		key, err := readBounded(c.JWTKeyFile, maxJWTKeyBytes)
+		if err != nil {
+			return nil, fmt.Errorf("JWT key: %w", err)
+		}
+		if len(key) < security.MinKeyBytes {
+			return nil, fmt.Errorf("JWT key: %d bytes, need at least %d", len(key), security.MinKeyBytes)
+		}
+		k.validator.Key = key
 	}
-	if len(key) < security.MinKeyBytes {
-		return nil, fmt.Errorf("JWT key: %d bytes, need at least %d", len(key), security.MinKeyBytes)
+	var err error
+	if k.revoked, err = security.LoadRevocationList(c.RevocationFile); err != nil {
+		return nil, err
 	}
-	k := &securityKit{validator: security.TokenValidator{Key: key, Issuer: c.JWTIssuer, Audience: c.JWTAudience}}
 	if k.apiTLS, err = security.ServerTLS(c.TLSCertFile, c.TLSKeyFile, c.CAFile, false); err != nil {
 		return nil, fmt.Errorf("API TLS: %w", err)
 	}
@@ -77,6 +99,9 @@ func loadSecurity(c config.Config) (*securityKit, error) {
 		return nil, fmt.Errorf("peer client TLS: %w", err)
 	}
 	k.peerClientTLS.ServerName = ""
+	// Revoked certificates are refused in every peer handshake, both ways.
+	k.revoked.Apply(k.peerServerTLS)
+	k.revoked.Apply(k.peerClientTLS)
 	// The node must hold the certificate of the identity it claims; otherwise
 	// every peer would reject it, or worse, it would act under another name.
 	id, err := ownIdentity(k.peerServerTLS)
@@ -85,6 +110,9 @@ func loadSecurity(c config.Config) (*securityKit, error) {
 	}
 	if id != c.ID {
 		return nil, fmt.Errorf("certificate identity %q does not match NODE_ID %q", id, c.ID)
+	}
+	if err := k.revoked.Check(k.peerServerTLS.Certificates[0].Leaf); err != nil {
+		return nil, fmt.Errorf("this node's own certificate: %w", err)
 	}
 	k.selfID = id
 	return k, nil
@@ -145,8 +173,15 @@ type peerCtxKey struct{}
 // requirePeer runs next only for a verified mTLS client certificate that
 // carries a node identity. The TLS listener already refused connections
 // without a trusted certificate; this is the second, per-request check.
-func requirePeer(c config.Config, next http.Handler) http.Handler {
+func requirePeer(c config.Config, revoked *security.RevocationList, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Checked per request too: a keep-alive connection opened before the
+		// revocation must not keep working after it.
+		if err := revoked.CheckState(r.TLS); err != nil {
+			log.Printf("peer reject path=%s reason=%q", r.URL.Path, err.Error())
+			httpapi.ErrorJSON(w, http.StatusForbidden, "certificate_revoked")
+			return
+		}
 		id, err := security.PeerIdentity(r.TLS)
 		if err != nil {
 			log.Printf("peer reject path=%s reason=%q", r.URL.Path, err.Error())
@@ -301,4 +336,42 @@ func secureFetch(k *securityKit) func(ctx context.Context, p model.Peer, request
 	return func(ctx context.Context, p model.Peer, requester string, t time.Duration) (*pb.ListFilesResponse, error) {
 		return rpcfiles.FetchSecure(ctx, p.GRPCAddress, p.ID, requester, t, k.peerClientTLS)
 	}
+}
+
+// rejectRevoked is the gRPC counterpart of the per-request check in requirePeer.
+func rejectRevoked(r *security.RevocationList) grpc.UnaryServerInterceptor {
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, next grpc.UnaryHandler) (any, error) {
+		if p, ok := peer.FromContext(ctx); ok {
+			if ti, ok := p.AuthInfo.(credentials.TLSInfo); ok {
+				if err := r.CheckState(&ti.State); err != nil {
+					log.Printf("grpc reject method=%s reason=%q", info.FullMethod, err.Error())
+					return nil, status.Error(codes.PermissionDenied, "certificate revoked")
+				}
+			}
+		}
+		return next(ctx, req)
+	}
+}
+
+// watchRevocations re-reads REVOKED_FILE every 2 s while the node runs. After a
+// change it logs the new size and calls dropConns. The returned stop waits.
+func watchRevocations(ctx context.Context, c config.Config, k *securityKit, dropConns func()) func() {
+	if k == nil || c.RevocationFile == "" {
+		return func() {}
+	}
+	log.Printf("node=%s revocation file=%s revoked=%d", c.ID, c.RevocationFile, k.revoked.Len())
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		k.revoked.Watch(ctx, 2*time.Second, func(n int) {
+			log.Printf("node=%s revocation list reloaded revoked=%d", c.ID, n)
+			if err := k.revoked.Check(k.peerServerTLS.Certificates[0].Leaf); err != nil {
+				// Keep serving local clients; peers now refuse this node.
+				log.Printf("node=%s own certificate is revoked: peers will refuse this node until it is re-issued", c.ID)
+			}
+			dropConns()
+		})
+	}()
+	return func() { cancel(); <-done }
 }

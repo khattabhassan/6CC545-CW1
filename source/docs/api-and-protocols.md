@@ -118,6 +118,7 @@ were dropped for the slow subscriber alone. Uploads still return 201 at once.
 | `GET /v1/files` | none | 200, JSON list `{name,size,sha256,modified_unix}` sorted by name (the same data as gRPC `ListFiles`) | none |
 | `PUT /v1/files/{name}` | body = content; `Content-Length` = expected size; `X-Content-SHA256` = expected digest (64 hex) | 201 `{"file":{...},"event":{id,kind,delivered,dropped}}` | 400 `invalid_name` / `invalid_size_or_digest` / `missing_X-Content-SHA256`, 411 no length, 413 `too_large`, 422 `integrity_mismatch`, 408 `cancelled` |
 | `GET /v1/files/{name}` | none | 200, exact bytes; headers `Content-Length`, `X-Content-SHA256` | 400 `invalid_name`, 404 `not_found`, 422 if the on-disk bytes no longer match |
+| `DELETE /v1/files/{name}` | none (a `writer` token in secure mode) | 204, no body. With Week 10 sync on, a versioned tombstone that replicates (below) | 400 `invalid_name`, 404 `not_found` (absent or already deleted), 405 if the store cannot delete |
 
 Name rule (`storage.ValidateName`, applied by Put, Open and Recover): 1-128
 ASCII characters from `A-Z a-z 0-9 . _ -`, starting with a letter or digit; no
@@ -193,8 +194,8 @@ route except `GET /healthz` requires `Authorization: Bearer <JWT>`:
 
 | Method | Required role | Failure |
 |---|---|---|
-| GET, HEAD | `reader` (or `writer`) | 401 + `WWW-Authenticate: Bearer realm="cw2-api"` for a missing, malformed, expired, not-yet-valid, wrong-issuer, wrong-audience, wrong-signature or non-HS256 token |
-| PUT, POST, any other | `writer` | 403 `{"error":"forbidden"}` for a valid reader token |
+| GET, HEAD | `reader` (or `writer`) | 401 + `WWW-Authenticate: Bearer realm="cw2-api"` for a missing, malformed, expired, not-yet-valid, wrong-issuer, wrong-audience, wrong-signature or wrong-algorithm token (ES256 in `compose.secure.yaml`; HS256 only in the teaching mode) |
+| PUT, POST, DELETE, any other | `writer` | 403 `{"error":"forbidden"}` for a valid reader token |
 
 Unknown paths go through the same policy, so they return 401 before 404. A
 token is never logged. Rejections log `auth reject method= path= status=
@@ -283,8 +284,9 @@ expired --newer (inc, seq)--> live          expired --old (inc, seq)--> stays ex
 
 ### Versioned catalogue (`GET /v1/peer/catalog`)
 
-The reply is a JSON array of `{"name", "size", "sha256", "version", "writer_id"}`
-(`syncstate.Versioned`), persisted in `DATA_DIR/state/catalog.json`.
+The reply is a JSON array of `{"name", "size", "sha256", "version", "writer_id"}`,
+plus `"deleted": true` for a tombstone (`syncstate.Versioned`), persisted in
+`DATA_DIR/state/catalog.json`.
 
 * A local write gets `NextVersion(max(observed, current))`: one above every
   version seen for that name, with a uint64 overflow check. `writer_id` is
@@ -294,9 +296,21 @@ The reply is a JSON array of `{"name", "size", "sha256", "version", "writer_id"}
 * The same (version, writer_id) with a different size or digest is
   **equivocation**. That name is quarantined (reported in `/v1/sync`, never
   transferred), and the other names continue.
-* The lexicographic rule is deterministic, but it may discard a legitimate
-  concurrent update (the losing write is not kept). Deletions and tombstones
-  are out of scope.
+* **Conflict copies.** Two different writes with the SAME version were made
+  without seeing each other. The winner takes the name; the loser's bytes are
+  not discarded but committed locally as `<name>.conflict-<loser writer_id>`
+  (a normal versioned file, so it replicates like any other). A strictly
+  higher version is a later write that saw the earlier one: no copy. A copy
+  with the same digest is not made twice, and a copy name that would break
+  the file-name rule (at most 128 characters) is logged instead of kept.
+* **Deletion is a tombstone.** `DELETE /v1/files/{name}` (writer) records
+  version `max+1` with `deleted: true`, size 0 and the SHA-256 of empty input,
+  then removes the bytes: 204, or 404 if the name is absent or already
+  deleted. Because the tombstone is a higher version, a peer that still has
+  the old file cannot bring it back; a later PUT gets a version above the
+  tombstone and restores the name. A crash between the tombstone and the
+  removal is finished by `repair` at startup. Tombstones are kept (no
+  garbage collection), so a catalogue only grows by deleted names.
 
 ### Reconciliation (anti-entropy)
 

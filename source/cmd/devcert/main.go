@@ -109,6 +109,33 @@ func generate(out string) error {
 			return e
 		}
 	}
+	// ES256 token signing pair: the private key stays with the issuer
+	// (devtoken on the host); nodes receive only the public key, so a
+	// compromised node cannot create tokens.
+	tk, e := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if e != nil {
+		return e
+	}
+	tkb, e := x509.MarshalECPrivateKey(tk)
+	if e != nil {
+		return e
+	}
+	if e = writePEM(filepath.Join(out, "token-signing.key"), "EC PRIVATE KEY", tkb, 0600); e != nil {
+		return e
+	}
+	pub, e := x509.MarshalPKIXPublicKey(&tk.PublicKey)
+	if e != nil {
+		return e
+	}
+	if e = writePEM(filepath.Join(out, "token-signing.pub"), "PUBLIC KEY", pub, 0644); e != nil {
+		return e
+	}
+	// Empty revocation list (certificate serials in hex, one per line).
+	const nl = "\n"
+	if e = os.WriteFile(filepath.Join(out, "revoked.txt"), []byte("# revoked certificate serial numbers (hex), one per line"+nl+"# e.g. openssl x509 -in node-c/server.crt -noout -serial >> revoked.txt"+nl), 0644); e != nil {
+		return e
+	}
+	// HS256 shared key, kept for the Week 9 teaching mode (JWT_KEY_FILE).
 	secret := make([]byte, 32)
 	if _, e = rand.Read(secret); e != nil {
 		return e

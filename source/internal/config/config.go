@@ -59,7 +59,9 @@ type Config struct {
 	TLSCertFile       string
 	TLSKeyFile        string
 	CAFile            string
-	JWTKeyFile        string
+	JWTKeyFile        string // HS256 shared key (Week 9 teaching contract)
+	JWTPublicKeyFile  string // ES256 public key: nodes verify tokens but cannot create them
+	RevocationFile    string // revoked certificate serials, re-read while running
 	JWTIssuer         string
 	JWTAudience       string
 	PeerHTTP          string // private mTLS listener for peers, e.g. 0.0.0.0:9444
@@ -94,7 +96,7 @@ var envNames = map[string]string{
 	"max-file-bytes": "MAX_FILE_BYTES", "import-dir": "IMPORT_DIR", "mode": "NODE_MODE",
 	"http-advertise": "HTTP_ADVERTISE", "grpc-advertise": "GRPC_ADVERTISE", "peer-seeds": "PEER_SEEDS",
 	"security-mode": "SECURITY_MODE", "tls-cert": "TLS_CERT_FILE", "tls-key": "TLS_KEY_FILE", "ca": "CA_FILE",
-	"jwt-key": "JWT_KEY_FILE", "jwt-issuer": "JWT_ISSUER", "jwt-audience": "JWT_AUDIENCE",
+	"jwt-key": "JWT_KEY_FILE", "jwt-public-key": "JWT_PUBLIC_KEY_FILE", "revoked": "REVOKED_FILE", "jwt-issuer": "JWT_ISSUER", "jwt-audience": "JWT_AUDIENCE",
 	"peer-http": "PEER_HTTP_ADDR", "peer-http-advertise": "PEER_HTTP_ADVERTISE",
 	"allowed-peers": "ALLOWED_PEERS", "gossip-interval": "GOSSIP_INTERVAL", "peer-ttl": "PEER_TTL",
 	"sync-interval": "SYNC_INTERVAL", "sync-workers": "SYNC_WORKERS",
@@ -131,6 +133,8 @@ func ParseEnv(args []string, out io.Writer, lookup func(string) (string, bool)) 
 	f.StringVar(&c.TLSKeyFile, "tls-key", "", "Week 9: this node's private key (PEM) [TLS_KEY_FILE]")
 	f.StringVar(&c.CAFile, "ca", "", "Week 9: trusted lab CA bundle (PEM) [CA_FILE]")
 	f.StringVar(&c.JWTKeyFile, "jwt-key", "", "Week 9: HS256 verification key file, at least 32 bytes [JWT_KEY_FILE]")
+	f.StringVar(&c.JWTPublicKeyFile, "jwt-public-key", "", "ES256 token verification key (PEM PUBLIC KEY); use instead of -jwt-key [JWT_PUBLIC_KEY_FILE]")
+	f.StringVar(&c.RevocationFile, "revoked", "", "revoked certificate serial numbers (hex, one per line); empty = none [REVOKED_FILE]")
 	f.StringVar(&c.JWTIssuer, "jwt-issuer", "cw2-lab", "Week 9: required token issuer [JWT_ISSUER]")
 	f.StringVar(&c.JWTAudience, "jwt-audience", "cw2-api", "Week 9: required token audience [JWT_AUDIENCE]")
 	f.StringVar(&c.PeerHTTP, "peer-http", "", "Week 9: private mTLS peer listener; empty disables [PEER_HTTP_ADDR]")
@@ -300,6 +304,9 @@ func (c Config) Validate() error {
 func (c Config) validateSecurity(listenOK func(string) bool, listenHint string) error {
 	switch c.SecurityMode {
 	case "", SecurityOff:
+		if c.RevocationFile != "" {
+			return fmt.Errorf("revoked needs SECURITY_MODE=required: there are no certificates to revoke")
+		}
 		if c.PeerHTTP != "" || c.PeerHTTPAdvertise != "" {
 			return fmt.Errorf("peer-http needs SECURITY_MODE=required: the peer listener exists only with mutual TLS")
 		}
@@ -311,14 +318,21 @@ func (c Config) validateSecurity(listenOK func(string) bool, listenHint string) 
 	missing := []string{}
 	for _, f := range []struct{ env, v string }{
 		{"TLS_CERT_FILE", c.TLSCertFile}, {"TLS_KEY_FILE", c.TLSKeyFile}, {"CA_FILE", c.CAFile},
-		{"JWT_KEY_FILE", c.JWTKeyFile}, {"JWT_ISSUER", c.JWTIssuer}, {"JWT_AUDIENCE", c.JWTAudience},
+		{"JWT_ISSUER", c.JWTIssuer}, {"JWT_AUDIENCE", c.JWTAudience},
 	} {
 		if strings.TrimSpace(f.v) == "" {
 			missing = append(missing, f.env)
 		}
 	}
+	hs, es := strings.TrimSpace(c.JWTKeyFile) != "", strings.TrimSpace(c.JWTPublicKeyFile) != ""
+	if !hs && !es {
+		missing = append(missing, "JWT_KEY_FILE (or JWT_PUBLIC_KEY_FILE)")
+	}
 	if len(missing) > 0 {
 		return fmt.Errorf("SECURITY_MODE=required but %s not set", strings.Join(missing, ", "))
+	}
+	if hs && es {
+		return fmt.Errorf("set only one of JWT_KEY_FILE (HS256) and JWT_PUBLIC_KEY_FILE (ES256)")
 	}
 	// The CW1 TCP/UDP transports are plaintext and unauthenticated. They are
 	// regression-only (SECURITY_MODE=off); in secure mode events travel over

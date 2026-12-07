@@ -18,13 +18,13 @@ hdr() { echo "commit: $(git rev-parse HEAD)"; echo "date:   $(date -u '+%Y-%m-%d
 CURL="curl -sS -m 10 --ssl-no-revoke --cacert secrets/ca.crt"
 # req LABEL ARGS...: LABEL is what the evidence shows for the credential.
 req() { label=$1; shift; echo "\$ curl $label $(echo "$*" | sed 's/Bearer [A-Za-z0-9._-]*/Bearer <token>/g')"; $CURL -w '\n[HTTP %{http_code}]\n' "$@" 2>&1; echo; }
-tok() { (cd source && go run ./cmd/devtoken -key ../secrets/jwt.key "$@"); }
+tok() { (cd source && go run ./cmd/devtoken -key ../secrets/token-signing.key "$@"); }
 
 [ -f secrets/ca.crt ] || { echo "run cmd/devcert first"; exit 1; }
 
 { hdr
   echo "# Credentials are ignored by Git and excluded from the image build context"
-  run git check-ignore -v secrets/ca.crt secrets/node-a/server.key secrets/jwt.key
+  run git check-ignore -v secrets/ca.crt secrets/node-a/server.key secrets/token-signing.key secrets/revoked.txt
   echo "\$ git ls-files | grep -E '\\.(key|pem|crt)\$|^secrets/' (expect nothing)"
   git ls-files | grep -E '\.(key|pem|crt)$|^secrets/' || echo "(none tracked)"; echo
   run grep -n secrets .dockerignore
@@ -55,7 +55,9 @@ docker compose $F down -v >/dev/null 2>&1
   echo "# Only the HTTPS API is published (127.0.0.1:8441-8443); 9443/9444 stay on the private bridge:"
   run docker port cw2-secure-node-a-1
   echo "# Startup lines (no secrets logged):"
-  docker compose $F logs --no-color | grep -E 'ready|storage' ; echo
+  docker compose $F logs --no-color | grep -E 'ready|storage|revocation' ; echo
+  echo "# What a node holds: the token PUBLIC key only (no signing key, no CA key):"
+  run docker compose $F exec -T node-a ls /run/secrets
 } > "$OUT/03-secure-up.txt" 2>&1
 
 R=$(tok -role reader -sub evidence-reader -ttl 5m)
@@ -63,6 +65,12 @@ W=$(tok -role writer -sub evidence-writer -ttl 5m)
 EXP=$(tok -role writer -sub evidence-expired -ttl 1s)
 AUD=$(tok -role writer -sub evidence-aud -aud other-api -ttl 5m)
 ISS=$(tok -role writer -sub evidence-iss -iss other-issuer -ttl 5m)
+# Forgeries: the old shared HS256 key, and a P-256 key the lab never issued.
+HS=$(cd source && go run ./cmd/devtoken -key ../secrets/jwt.key -role writer -sub evidence-hs256 -ttl 5m)
+RK=$(mktemp -d); command -v cygpath >/dev/null && RK=$(cygpath -m "$RK")
+openssl ecparam -name prime256v1 -genkey -noout -out "$RK/rogue.key" 2>/dev/null
+ROGUE=$( (cd source && go run ./cmd/devtoken -key "$RK/rogue.key" -role writer -sub evidence-rogue -ttl 5m) )
+rm -f "$RK/rogue.key"
 printf 'week09 secure file from node-a\n' > .w9-upload.tmp
 SUM=$(sha256sum .w9-upload.tmp | cut -d' ' -f1)
 { hdr
@@ -80,6 +88,10 @@ SUM=$(sha256sum .w9-upload.tmp | cut -d' ' -f1)
   req "(aud=other-api)" -H "Authorization: Bearer $AUD" https://localhost:8441/v1/files
   req "(iss=other-issuer)" -H "Authorization: Bearer $ISS" https://localhost:8441/v1/files
   req "(no token, unknown route: protected too)" https://localhost:8441/v1/anything
+  echo "# 401: forged writer tokens. HS256 with the old shared key (nodes accept ES256 only),"
+  echo "# and ES256 signed by a key that is not the lab token key:"
+  req "(HS256 writer token)" -H "Authorization: Bearer $HS" https://localhost:8441/v1/files
+  req "(ES256, rogue key)" -H "Authorization: Bearer $ROGUE" https://localhost:8441/v1/files
   echo "# 403: reader may read but not write"
   req "<reader>" -H "Authorization: Bearer $R" https://localhost:8441/v1/files
   req "<reader>" -X PUT -H "Authorization: Bearer $R" -H "X-Content-SHA256: $SUM" --data-binary @.w9-upload.tmp https://localhost:8441/v1/files/week09.txt
@@ -118,7 +130,7 @@ rm -f .w9-upload.tmp
   for i in $(seq 1 30); do $CURL -m 2 https://localhost:8442/healthz >/dev/null 2>&1 && break; sleep 1; done
   req "<reader>" -H "Authorization: Bearer $R" "https://localhost:8441/v1/remote-files?peer_id=node-b"
   echo "# Fail-closed startup: the same image with an incomplete security configuration refuses to start"
-  run docker compose $F run --rm --no-deps -e JWT_KEY_FILE= node-a
+  run docker compose $F run --rm --no-deps -e JWT_PUBLIC_KEY_FILE= node-a
   run docker compose $F run --rm --no-deps -e TCP_ADDR=0.0.0.0:7000 node-a
   echo "# node-a certificate mounted as node-b: identity != NODE_ID"
   run docker compose $F run --rm --no-deps -e NODE_ID=node-b node-a

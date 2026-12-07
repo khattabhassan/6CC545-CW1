@@ -444,3 +444,105 @@ Remaining limitation: the equal-version tie-break between two writers is still
 shown by integration tests rather than live, because forcing two exactly
 simultaneous first writes on a running cluster needs a network partition
 that the lab does not provide.
+
+## Entry 9: Removing the stated design limits (R1, R2, deletes, lost writes)
+
+Date: 2026-12-07. Week and task: final system, after a self-review against
+the Week 9 and Week 10 assessment criteria.
+
+Starting commit: `88544eb`. Resulting commits: the next commits on `main`.
+
+Goal: four limits were stated rather than solved:
+* R1: every node held the shared HS256 key, so it could mint tokens;
+* R2: a stolen node key could not be revoked;
+* files could not be deleted;
+* the losing concurrent write was discarded.
+
+The equal-version tie-break had also been shown only by tests, not live.
+
+Files changed:
+* `internal/security/jwt.go`, `revocation.go` (new);
+* `internal/config/config.go`;
+* `internal/app/secure.go`, `stage.go`, `sync.go`, `versions.go`;
+* `internal/storage/store.go` (`Delete`);
+* `internal/syncstate/conflict.go` (`Deleted`, `EmptySHA256`);
+* `internal/httpapi/storage.go` (DELETE);
+* `cmd/devcert`, `cmd/devtoken`;
+* `compose.secure.yaml`;
+* the Week 9 and Week 10 evidence scripts, and the docs.
+
+Decisions and reasons:
+* **ES256 tokens (R1).** A token signed by a P-256 key on the host is
+  verified with the public key only, so a compromised node can no longer
+  mint tokens. The validator accepts exactly one algorithm per node. An
+  HS256 token "signed" with the public key bytes is therefore refused, not
+  accepted (algorithm confusion). HS256 stays only for the Week 9 teaching
+  mode, and setting both key files is a startup error.
+* **Revocation list (R2).** I chose a file of serial numbers that each node
+  re-reads every 2 s. A CRL or OCSP responder would need a service the lab
+  does not have. The check is in `VerifyConnection`, which also runs on
+  resumed TLS sessions, so a cached session cannot bypass it. It is repeated
+  per peer HTTP request and per gRPC call, so a connection opened before the
+  change is cut off at its next request. A node refuses to start with its own
+  certificate revoked. On a bad or unreadable file it keeps the last good
+  list and logs this (fail safe), instead of trusting everyone.
+* **Tombstones.** A delete is a new version (`max+1`, `deleted`, size 0,
+  empty-input digest), committed *before* the bytes are removed. A crash in
+  between is finished by `repair`, never undone. Because the tombstone is a
+  higher version, a node that missed the delete cannot bring the file back.
+  A later write simply gets a higher version again.
+* **Conflict copies.** Only an *equal*-version loser is a real concurrent
+  write; a lower version is an older state that the winner had seen. The
+  loser's bytes are read while the name's lock is held, and written as
+  `<name>.conflict-<writer>` after it is released. Taking a second name's
+  lock while holding the first could deadlock two nodes' workers. The copy
+  is an ordinary local write, so it replicates like any file. If two nodes
+  both make it, the copies have the same bytes and converge by the usual
+  rule; a copy with the same digest is not made twice.
+
+Problems encountered:
+* **Shrinking `revoked.txt` live.** Appending a serial on the host reached the
+  containers within 2 s. Removing it again (the file got shorter) made Go's
+  read fail with "no data available" for about 25 s. Docker Desktop's bind
+  mount served the old, longer size. `cat` in the container hid this, because
+  by then the cache had refreshed. The node behaved as designed and kept its
+  last good list. The fix is operational: un-revoke by commenting the line
+  out, so the file only grows while the nodes run (RUNBOOK 4.6).
+* **Live tie-break.** Two near-simultaneous writes on a running cluster do
+  not give equal versions: the Week 6 notification makes one node see the
+  other first (Entry 8). Revoking node-c's certificate partitions it from its
+  peers while it still serves clients. A write on node-b and one on node-c
+  are then both version 1, and the tie-break and conflict copy appear live
+  once the line is commented out.
+* **Editing scripts with Python on Windows.** Several edits turned `\n`
+  escapes into real line breaks, because of quoting through the shell. I
+  checked each script with `sh -n` and with the exact bytes, and wrote those
+  escapes with `chr(92)`.
+
+Tests:
+* `TestES256ValidatorNeedsNoSecret`, `TestRevocationListLoadCheckReload`,
+  `TestTokenKeyChoice`;
+* `TestES256NodeAcceptsOnlyIssuerTokens` (forged and HS256 tokens get 401);
+* `TestRevocationCutsOffPeerLive` (an open connection gets 403
+  `certificate_revoked`; a new handshake fails);
+* `TestRevokedOwnCertificateFailsStartup`;
+* `TestSyncConcurrentLoserKeptAsConflictCopy` (copy made once; none for a
+  later version);
+* `TestSyncTombstoneDeletesAndBlocksOlderVersions`;
+* `TestLocalDeleteAndInterruptedDeleteRepair`;
+* `TestThreeNodesDeletePropagates` (reader 403, writer 204, 404 on every
+  node, second delete 404).
+
+Results: `go vet` and `go test ./...`, with and without `-tags acceptance`,
+pass on Windows. Under `-race` in the Linux image no data race was reported.
+The live runs are in `evidence/final/live-security/04-api-authz.txt` and
+`evidence/final/live-sync/04-conflicts.txt`.
+
+Remaining limitations:
+* Tombstones are never garbage-collected.
+* The revocation list is copied to each node by the operator; it is not a
+  CRL/OCSP service.
+* Bearer tokens still cannot be revoked; they live at most 15 minutes.
+* An enrolled but dishonest node can still win every conflict by advertising
+  a high version. No conflict copy is made then, because the versions are
+  not equal, so the honest write is replaced.

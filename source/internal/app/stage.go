@@ -211,10 +211,21 @@ func wire(ctx context.Context, c config.Config, mux *http.ServeMux, k *securityK
 	if w10 != nil {
 		loopsStop = w10.start(ctx)
 	}
+	revStop := watchRevocations(ctx, c, k, func() {
+		// Drop pooled connections so the next request re-handshakes and is
+		// checked against the new list.
+		if peerClient != nil {
+			peerClient.CloseIdleConnections()
+		}
+		if w10 != nil {
+			w10.sync.closeClients()
+		}
+	})
 	// Shutdown order: transports first (no new inbound events), then the bus,
 	// then outbound peer connections, then storage cleanup (only removes an
 	// ephemeral directory).
 	stopIPC := func() {
+		revStop()
 		loopsStop() // gossip and sync first: in-flight fetches are cancelled, old files kept
 		ipcStop()
 		peerStop()
@@ -241,7 +252,8 @@ func wire(ctx context.Context, c config.Config, mux *http.ServeMux, k *securityK
 	if k != nil {
 		// Mutual TLS: no client certificate from the lab CA, no handshake.
 		// The interceptor then requires a node identity in that certificate.
-		opts = append(opts, grpc.Creds(credentials.NewTLS(k.peerServerTLS)), grpc.UnaryInterceptor(rpcfiles.RequirePeerIdentity))
+		opts = append(opts, grpc.Creds(credentials.NewTLS(k.peerServerTLS)),
+			grpc.ChainUnaryInterceptor(rejectRevoked(k.revoked), rpcfiles.RequirePeerIdentity))
 	}
 	s := grpc.NewServer(opts...)
 	pb.RegisterFileServiceServer(s, &rpcfiles.Service{NodeID: c.ID, Catalog: storeCatalog{store}, BindRequester: k != nil})
@@ -283,7 +295,7 @@ func servePeerHTTP(c config.Config, k *securityKit, hub *eventHub, store *storag
 		return nil, err
 	}
 	srv := &http.Server{
-		Handler:           requirePeer(c, peerMux(c, hub, store, w10)),
+		Handler:           requirePeer(c, k.revoked, peerMux(c, hub, store, w10)),
 		ReadHeaderTimeout: c.Timeout,
 		ReadTimeout:       2 * c.Timeout,
 		WriteTimeout:      2 * c.Timeout,

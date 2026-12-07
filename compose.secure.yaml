@@ -5,7 +5,9 @@
 #   curl --cacert secrets/ca.crt https://localhost:8441/healthz
 #
 # Listeners per node (docs/threat-model.md):
-#   8443 client HTTPS API: TLS + JWT (reader/writer); only /healthz is public.
+#   8443 client HTTPS API: TLS + ES256 JWT (reader/writer); only /healthz is public.
+#        Tokens are signed on the host with secrets/token-signing.key (cmd/devtoken);
+#        nodes hold only the public key.
 #        Published on 127.0.0.1 only (8441/8442/8443 -> node-a/b/c).
 #   9443 gRPC metadata: mutual TLS, requester_id bound to the certificate.
 #   9444 peer HTTPS: mutual TLS; events, membership gossip (/v1/peer/announce),
@@ -47,7 +49,10 @@ x-env: &env
   TLS_CERT_FILE: /run/secrets/server.crt
   TLS_KEY_FILE: /run/secrets/server.key
   CA_FILE: /run/secrets/ca.crt
-  JWT_KEY_FILE: /run/secrets/jwt.key
+  # ES256: nodes get only the PUBLIC token key, so no node can create tokens.
+  JWT_PUBLIC_KEY_FILE: /run/secrets/jwt.pub
+  # Revoked certificate serials; re-read every 2 s (bind-mounted from the host).
+  REVOKED_FILE: /run/secrets/revoked.txt
   JWT_ISSUER: cw2-lab
   JWT_AUDIENCE: cw2-api
   # Week 10: membership and synchronisation (docs/api-and-protocols.md).
@@ -74,7 +79,8 @@ services:
     volumes: [data-a:/data]
     secrets:
       - {source: ca, target: ca.crt}
-      - {source: jwt, target: jwt.key}
+      - {source: jwt-pub, target: jwt.pub}
+      - {source: revoked, target: revoked.txt}
       - {source: a-cert, target: server.crt}
       - {source: a-key, target: server.key}
   node-b:
@@ -91,7 +97,8 @@ services:
     volumes: [data-b:/data]
     secrets:
       - {source: ca, target: ca.crt}
-      - {source: jwt, target: jwt.key}
+      - {source: jwt-pub, target: jwt.pub}
+      - {source: revoked, target: revoked.txt}
       - {source: b-cert, target: server.crt}
       - {source: b-key, target: server.key}
   node-c:
@@ -108,7 +115,8 @@ services:
     volumes: [data-c:/data]
     secrets:
       - {source: ca, target: ca.crt}
-      - {source: jwt, target: jwt.key}
+      - {source: jwt-pub, target: jwt.pub}
+      - {source: revoked, target: revoked.txt}
       - {source: c-cert, target: server.crt}
       - {source: c-key, target: server.key}
 networks:
@@ -122,7 +130,8 @@ volumes:
 # from the image by .dockerignore). The CA private key is never mounted.
 secrets:
   ca: {file: ./secrets/ca.crt}
-  jwt: {file: ./secrets/jwt.key}
+  jwt-pub: {file: ./secrets/token-signing.pub}
+  revoked: {file: ./secrets/revoked.txt}
   a-cert: {file: ./secrets/node-a/server.crt}
   a-key: {file: ./secrets/node-a/server.key}
   b-cert: {file: ./secrets/node-b/server.crt}

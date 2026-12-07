@@ -33,6 +33,12 @@ type FileStore interface {
 	MaxBytes() int64
 }
 
+// Deleter is implemented by stores that support DELETE /v1/files/{name}.
+// With Week 10 sync the delete is a versioned tombstone that reaches every node.
+type Deleter interface {
+	Delete(ctx context.Context, name string) error
+}
+
 // fileView is the JSON shape of committed metadata (CW1 field names).
 type fileView struct {
 	Name         string `json:"name"`
@@ -82,7 +88,7 @@ func StatusForStoreError(err error) (int, string) {
 	return http.StatusInternalServerError, "storage_error"
 }
 
-// FileContent serves GET and PUT /v1/files/{name}.
+// FileContent serves GET, PUT and DELETE /v1/files/{name}.
 func FileContent(s FileStore, onCommitted func(storage.Metadata) any) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
@@ -132,8 +138,21 @@ func FileContent(s FileStore, onCommitted func(storage.Metadata) any) http.Handl
 				resp["event"] = onCommitted(m)
 			}
 			WriteJSON(w, http.StatusCreated, resp)
+		case http.MethodDelete:
+			d, ok := s.(Deleter)
+			if !ok {
+				w.Header().Set("Allow", "GET, PUT")
+				ErrorJSON(w, http.StatusMethodNotAllowed, "method_not_allowed")
+				return
+			}
+			if err := d.Delete(r.Context(), name); err != nil {
+				code, label := StatusForStoreError(err)
+				ErrorJSON(w, code, label)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
 		default:
-			w.Header().Set("Allow", "GET, PUT")
+			w.Header().Set("Allow", "GET, PUT, DELETE")
 			ErrorJSON(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		}
 	}

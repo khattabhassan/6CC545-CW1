@@ -68,8 +68,9 @@ docker compose -f compose.secure.yaml up --build -d
 docker compose -f compose.secure.yaml ps          # three (healthy)
 
 # 4.3 tokens (max 15 min; keep them in variables, never in files or evidence)
-R=$(cd source && go run ./cmd/devtoken -key ../secrets/jwt.key -role reader -ttl 10m)
-W=$(cd source && go run ./cmd/devtoken -key ../secrets/jwt.key -role writer -ttl 10m)
+# Signed ES256 on the host; the nodes hold only token-signing.pub.
+R=$(cd source && go run ./cmd/devtoken -key ../secrets/token-signing.key -role reader -ttl 10m)
+W=$(cd source && go run ./cmd/devtoken -key ../secrets/token-signing.key -role writer -ttl 10m)
 CURL="curl -sS --ssl-no-revoke --cacert secrets/ca.crt"   # drop --ssl-no-revoke off Windows
 
 # 4.4 membership, upload, verified transfer
@@ -81,7 +82,19 @@ sleep 6
 $CURL -H "Authorization: Bearer $R" https://localhost:8443/v1/files/demo.txt     # node-c has it
 $CURL -H "Authorization: Bearer $R" https://localhost:8442/v1/sync               # version, writer, sha256
 
-# 4.5 stop
+# 4.5 delete (writer): a versioned tombstone that reaches every node
+$CURL -w '%{http_code}\n' -H "Authorization: Bearer $W" -X DELETE https://localhost:8442/v1/files/demo.txt   # 204
+sleep 6
+$CURL -H "Authorization: Bearer $R" https://localhost:8443/v1/files/demo.txt     # 404 on node-c too
+
+# 4.6 revoke node-c's certificate: node-a and node-b refuse it within ~2 s
+openssl x509 -in secrets/node-c/server.crt -noout -serial >> secrets/revoked.txt
+docker compose -f compose.secure.yaml logs node-a | grep -E 'revocation|certificate revoked' | tail -3
+# un-revoke: comment the line out (#serial=...) rather than deleting it; Docker
+# Desktop can serve a shrunk bind-mounted file late (the node then keeps its
+# last good list). Restore the original file only while the nodes are stopped.
+
+# 4.7 stop
 docker compose -f compose.secure.yaml down        # `down -v` resets lab data
 ```
 
@@ -129,4 +142,7 @@ with `devcert` into a new directory (it refuses to overwrite) and update the
 | `state: ... refusing to restart at incarnation 1` | `/data/state/identity.json` was deleted; restore it or reset the volume with `down -v` |
 | curl `(60) schannel: revocation status is unknown` | Windows curl: add `--ssl-no-revoke` (chain + hostname still verified) |
 | `/v1/remote-files` 504 `peer_timeout` | peer stopped or unreachable; bounded by `NODE_TIMEOUT` |
+| `revocation reload failed, keeping the previous list` | `secrets/revoked.txt` was shortened while mounted (Docker Desktop); comment lines out instead, or restart the nodes |
+| `this node's own certificate: certificate revoked` at startup | the node's serial is in `revoked.txt`; remove it while the node is stopped, or issue a new certificate |
+| 401 with a token from `secrets/jwt.key` | the secure deployment accepts ES256 only; use `-key ../secrets/token-signing.key` |
 | devcert `refusing to overwrite` | choose a new directory and update the `secrets:` paths in `compose.secure.yaml` |
