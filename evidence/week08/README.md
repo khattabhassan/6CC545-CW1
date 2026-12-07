@@ -2,7 +2,7 @@
 
 Student number: [STUDENT NUMBER]
 Immutable tag: `week08`
-Code commit under test: `dabf46f94a7e52287132a7b520fdacdbf74923c8`
+Code commit under test: `bbd393012c43f693e6aceb4a93564ee9870c37d5` (the outputs' header). The run used the evidence script as committed in `dabf46f`, which changes only the script's temp-file path.
 Environment: Windows 11 amd64 with Docker Desktop (Linux containers),
 go1.27.3 linux/amd64 inside the build image. Images come from
 `public.ecr.aws/docker/library` because Docker Hub is blocked on this network.
