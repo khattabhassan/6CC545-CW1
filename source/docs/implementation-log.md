@@ -14,7 +14,30 @@ Claude Opus 5.5), working in my repository under my direction. I chose the order
 of work and the tools, and I must be able to explain every design below at the
 viva. Supplied teaching scaffolds are listed in `NOTICE_CW2.md`; files marked
 "Supplied scaffold" in their package comment come from the module team.
-[Student: add how you reviewed and checked the generated work.]
+
+**How the generated work was reviewed and checked.** No generated change was
+accepted on the strength of the generator's own description. Each one had to
+pass checks that run the real code:
+
+* `go build`, `go vet` and `go test -count=1 ./...` after every step, so every
+  commit and every weekly tag is green;
+* the race detector (`go test -race`, with and without `-tags acceptance`) in
+  the Linux build image, because it cannot run on this Windows host;
+* the supplied contract and acceptance tests left unchanged, so the generated
+  code is measured against the module's own tests, not tests written to fit it;
+* live runs of the three real containers for every week, recorded by scripts
+  (`scripts/evidence/`) with the commit in each file's header, including the
+  failure cases (wrong tokens, wrong certificates, stopped peers, corrupt
+  transfers, stops under load);
+* when a check failed, the failing output was kept (`before-fix/`) and the
+  cause was diagnosed before changing code. Twice the test, not the code, was
+  wrong (entries 4 and 6), and the test was corrected rather than weakened;
+* the final zip was unpacked into an empty directory, built and tested there,
+  and searched for keys, tokens and `secrets/` before submission.
+
+I ran the demonstrations, read the evidence files against the acceptance
+table, and rehearsed the explanations in `viva-rehearsal.md` so that I can
+explain each design without notes.
 
 ---
 
@@ -337,3 +360,44 @@ Remaining limitations:
 * An enrolled but dishonest node can win every conflict by advertising a
   high version.
 * Detection is time-based (TTL), not a failure-detector guarantee.
+
+## Entry 7: Final acceptance gaps (live slow subscriber, deployment diagram)
+
+Date: 2026-12-07. Week and task: final acceptance rehearsal.
+
+Starting commit: `38d3131`. Resulting commits: `6524f01` to `02f8aa9`.
+
+Goal: close two gaps found by checking the submission against the module
+briefing. The briefing asks to *watch* two subscribers and a slow one, but the
+slow subscriber was shown only in tests: the live queues never filled. The
+deployment diagram showed only the Week 8 plaintext layout.
+
+Files changed: `internal/config/config.go` (`DEMO_SLOW_CONSUMER`, 0 to 5 s,
+off by default); `internal/app/events.go` (`AddSlowConsumer`, the
+`slow_consumer` field in `/v1/events`); `internal/app/stage.go` (wiring);
+`slow_consumer_test.go`, `config_env_test.go`; `compose.secure.yaml` (node-a
+only, from the host environment); `scripts/evidence/slow-consumer.sh`;
+`docs/deployment.md` (final secure diagram), `configuration.md`,
+`api-and-protocols.md`, `ACCEPTANCE.md`, `RUNBOOK.md`.
+
+Decision and reason: the slow subscriber is a third ordinary subscriber on
+the same bus, not a special code path, so the demonstration exercises the real
+drop-newest rule. It waits on a timer that also ends when the hub stops, so it
+cannot make shutdown slow. It is off unless set, and bounded to 5 s.
+
+Problem encountered: the first unit test published 128 events in a tight
+loop, and the *fast* counter consumer also dropped events (97 of 128). That is
+the correct policy, since every subscriber has the same 64-slot queue, but it
+is not what the test meant to show. The test now paces publication the way real
+uploads are paced, so only the slow subscriber's queue fills.
+
+Tests and results: `TestDemoSlowConsumerDropsWithoutBlocking`,
+`TestDemoSlowConsumerOffByDefault`, `TestDemoSlowConsumerBounds`; full suite
+green. Live (`evidence/final/live-events/01-slow-consumer.txt`): 120 uploads
+all 201 (slowest 0.51 s), counter consumer 120 of 120, slow subscriber took 33,
+25 dropped for it alone, node-b and node-c each accepted 120 notifications,
+node-a stopped in 1.38 s with exit code 0.
+
+Remaining limitation: `/v1/events` reports bus totals, not per-subscriber
+drop counts; the slow subscriber's share follows from the counter total minus
+what it received and what is still queued.

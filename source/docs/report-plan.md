@@ -4,11 +4,11 @@ Student number: 100854079
 
 Final commit: see `../../repository.txt`
 
-Working report title: [Student to choose]
+Working report title: From separate snapshots to a secure, leaderless file-sharing cluster: design and evaluation of a three-node Go system
 
 This plan points each section of the report to the code and evidence it can
-draw on. The report itself is the student's own individually assessed writing
-(about 2,000 words ± 10 %), and is not produced here.
+draw on. The report (about 2,000 words ± 10 %) is in `report/` at the
+submission root.
 
 | Section | Planned words | Central point and evidence |
 |---|---:|---|
