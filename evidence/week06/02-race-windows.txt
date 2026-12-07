@@ -1,0 +1,27 @@
+commit: dfd774da96c1f5091e013ff7070572a8b741a232
+date:   2026-12-07T13:21:13Z (UTC)
+cwd:    source/
+
+$ go version
+go version go1.27.1 windows/amd64
+[exit 0]
+
+$ go env GOOS GOARCH CGO_ENABLED CC GOMOD
+windows
+amd64
+0
+gcc
+C:\Users\L\6CC545-CW2-work\source\go.mod
+[exit 0]
+
+$ gcc --version
+scripts/evidence/common.sh: line 22: gcc: command not found
+
+# Race detector attempt on the Windows dev machine (expected to need cgo + a C compiler).
+$ go test -race -tags acceptance ./internal/events -count=1 -timeout 30s
+# runtime/cgo
+cgo: C compiler "gcc" not found: exec: "gcc": executable file not found in %PATH%
+FAIL	example.edu/6cc545/cw1/internal/events [build failed]
+FAIL
+[exit 1]
+

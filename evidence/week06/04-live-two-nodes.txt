@@ -1,0 +1,45 @@
+commit: dfd774da96c1f5091e013ff7070572a8b741a232
+date:   2026-12-07T13:21:32Z (UTC)
+cwd:    source/
+
+# node-a: -tcp 127.0.0.1:7001 -event-peers 127.0.0.1:7002 ; node-b: -tcp 127.0.0.1:7002 -event-peers 127.0.0.1:7001
+$ go run ./cmd/request -url http://127.0.0.1:8081/healthz
+HTTP 200
+Content-Type: application/json; charset=utf-8
+{"node_id":"node-a","status":"ok"}
+[exit 0]
+
+$ go run ./cmd/request -url http://127.0.0.1:8082/healthz
+HTTP 200
+Content-Type: application/json; charset=utf-8
+{"node_id":"node-b","status":"ok"}
+[exit 0]
+
+# Register metadata on A (application route, not a direct bus call):
+$ go run ./cmd/request -method POST -url http://127.0.0.1:8081/v1/files -file ../evidence/week06/register.json -expect 201
+HTTP 201
+Content-Type: application/json; charset=utf-8
+{"event":{"delivered":3,"dropped":0,"id":"node-a-1","kind":"file.added","note":"metadata event; not proof that file content exists"},"file":{"name":"week06-demo.txt","size":12,"sha256":"8293db63637957643abb559a59c1122ef387e21f61b60e8b0b3b2dfda73bae36","modified_unix":0}}
+[exit 0]
+
+# A: counter consumer, logger consumer and forwarder outcome
+$ go run ./cmd/request -url http://127.0.0.1:8081/v1/events
+HTTP 200
+Content-Type: application/json; charset=utf-8
+{"node_id":"node-a","bus":{"subscribers":4,"published":1,"delivered":3,"dropped":0,"closed":false},"counter_consumer_total":1,"forward_sent":1,"forward_dropped":0,"inbound_accepted":0,"inbound_duplicates_ignored":0,"recent":["2026-12-07T13:21:34Z event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=week06-demo.txt"],"policy":"bounded queue 64 per subscriber, drop-newest, in-memory at-most-once"}
+[exit 0]
+
+# B: inbound notification accepted, logged on peer.file.added, NOT re-forwarded
+$ go run ./cmd/request -url http://127.0.0.1:8082/v1/events
+HTTP 200
+Content-Type: application/json; charset=utf-8
+{"node_id":"node-b","bus":{"subscribers":4,"published":1,"delivered":1,"dropped":0,"closed":false},"counter_consumer_total":0,"forward_sent":0,"forward_dropped":0,"inbound_accepted":1,"inbound_duplicates_ignored":0,"recent":["2026-12-07T13:21:34Z event node=node-b source=peer kind=peer.file.added id=node-a-1 origin=node-a name=week06-demo.txt"],"policy":"bounded queue 64 per subscriber, drop-newest, in-memory at-most-once"}
+[exit 0]
+
+# Duplicate registration is rejected and publishes nothing:
+$ go run ./cmd/request -method POST -url http://127.0.0.1:8081/v1/files -file ../evidence/week06/register.json -expect 409
+HTTP 409
+Content-Type: application/json; charset=utf-8
+{"error":"duplicate_file"}
+[exit 0]
+

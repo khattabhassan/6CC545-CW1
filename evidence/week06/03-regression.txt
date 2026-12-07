@@ -1,0 +1,27 @@
+commit: dfd774da96c1f5091e013ff7070572a8b741a232
+date:   2026-12-07T13:21:25Z (UTC)
+cwd:    source/
+
+$ go build ./...
+[exit 0]
+
+$ go vet ./...
+[exit 0]
+
+$ go test ./... -count=1 -timeout 60s
+?   	example.edu/6cc545/cw1/api/files/v1	[no test files]
+?   	example.edu/6cc545/cw1/cmd/ipcclient	[no test files]
+?   	example.edu/6cc545/cw1/cmd/node	[no test files]
+?   	example.edu/6cc545/cw1/cmd/request	[no test files]
+ok  	example.edu/6cc545/cw1/examples/firstfunction	0.032s
+?   	example.edu/6cc545/cw1/examples/jsonmodel	[no test files]
+ok  	example.edu/6cc545/cw1/internal/app	0.435s
+ok  	example.edu/6cc545/cw1/internal/config	0.038s
+ok  	example.edu/6cc545/cw1/internal/events	0.195s
+ok  	example.edu/6cc545/cw1/internal/httpapi	0.042s
+ok  	example.edu/6cc545/cw1/internal/ipc	0.494s
+ok  	example.edu/6cc545/cw1/internal/model	0.030s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	0.058s
+ok  	example.edu/6cc545/cw1/internal/state	0.028s
+[exit 0]
+
