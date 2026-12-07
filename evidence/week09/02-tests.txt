@@ -1,0 +1,84 @@
+commit: c96966c910340bd28b0b07d3f20b3f926e0e200d
+date:   2026-12-07T13:54:48Z (UTC)
+cwd:    submission root
+
+# Security contract + extra tests (verbose), then the full suite (Windows host, no -race: no gcc)
+$ sh -c cd source && go test -count=1 -v ./internal/security ./cmd/devcert 2>&1 | grep -E '^(=== RUN|--- |ok|FAIL|PASS)'
+=== RUN   TestScaffoldFailsClosed
+--- PASS: TestScaffoldFailsClosed (0.00s)
+PASS
+ok  	example.edu/6cc545/cw1/internal/security	0.024s
+=== RUN   TestGenerateAndRefuseOverwrite
+--- PASS: TestGenerateAndRefuseOverwrite (0.02s)
+PASS
+ok  	example.edu/6cc545/cw1/cmd/devcert	0.053s
+[exit 0]
+
+$ sh -c cd source && go test -count=1 -v -run 'Secure|PeerListener|SecurityMode' ./internal/app ./internal/config 2>&1 | grep -E '^(=== RUN|    --- |--- |ok|FAIL|PASS)'
+=== RUN   TestSecureStartupFailsClosed
+=== RUN   TestSecureStartupFailsClosed/identity_!=_NODE_ID
+=== RUN   TestSecureStartupFailsClosed/key_does_not_match
+=== RUN   TestSecureStartupFailsClosed/plaintext_TCP_enabled
+=== RUN   TestSecureStartupFailsClosed/no_JWT_key
+=== RUN   TestSecureStartupFailsClosed/missing_CA
+=== RUN   TestSecureStartupFailsClosed/short_JWT_key
+--- PASS: TestSecureStartupFailsClosed (0.03s)
+    --- PASS: TestSecureStartupFailsClosed/identity_!=_NODE_ID (0.00s)
+    --- PASS: TestSecureStartupFailsClosed/key_does_not_match (0.00s)
+    --- PASS: TestSecureStartupFailsClosed/plaintext_TCP_enabled (0.00s)
+    --- PASS: TestSecureStartupFailsClosed/no_JWT_key (0.00s)
+    --- PASS: TestSecureStartupFailsClosed/missing_CA (0.00s)
+    --- PASS: TestSecureStartupFailsClosed/short_JWT_key (0.00s)
+=== RUN   TestSecureAPIRolesAndTLS
+--- PASS: TestSecureAPIRolesAndTLS (0.05s)
+=== RUN   TestSecureTwoNodesEventsAndRemoteFiles
+--- PASS: TestSecureTwoNodesEventsAndRemoteFiles (0.11s)
+=== RUN   TestPeerListenerRequiresMutualTLS
+--- PASS: TestPeerListenerRequiresMutualTLS (0.06s)
+=== RUN   TestSecureGRPCBindsRequesterToCertificate
+--- PASS: TestSecureGRPCBindsRequesterToCertificate (0.04s)
+PASS
+ok  	example.edu/6cc545/cw1/internal/app	0.339s
+=== RUN   TestSecurityModeFailsClosed
+--- PASS: TestSecurityModeFailsClosed (0.00s)
+PASS
+ok  	example.edu/6cc545/cw1/internal/config	0.036s
+[exit 0]
+
+$ sh -c cd source && go vet ./... && go test -count=1 ./... 2>&1 | grep -v 'no test files'
+ok  	example.edu/6cc545/cw1/cmd/devcert	0.047s
+ok  	example.edu/6cc545/cw1/examples/firstfunction	0.024s
+ok  	example.edu/6cc545/cw1/internal/app	0.929s
+ok  	example.edu/6cc545/cw1/internal/config	0.041s
+ok  	example.edu/6cc545/cw1/internal/events	0.196s
+ok  	example.edu/6cc545/cw1/internal/httpapi	0.062s
+ok  	example.edu/6cc545/cw1/internal/ipc	0.495s
+ok  	example.edu/6cc545/cw1/internal/model	0.040s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	0.069s
+ok  	example.edu/6cc545/cw1/internal/security	0.032s
+ok  	example.edu/6cc545/cw1/internal/state	0.040s
+ok  	example.edu/6cc545/cw1/internal/storage	0.266s
+[exit 0]
+
+$ sh -c cd source && go mod verify
+all modules verified
+[exit 0]
+
+# Race detector in the Linux build image
+$ sh -c docker build --progress=plain --no-cache-filter test --target test . 2>&1 | grep -E 'go version|^#[0-9]+ [0-9.]+ (ok|FAIL|---|panic)|ERROR|WARNING: DATA RACE'
+#13 [test 1/1] RUN go version && CGO_ENABLED=1 go test -race ./... -count=1 -timeout 120s
+#13 0.258 go version go1.27.3 linux/amd64
+#13 23.87 ok  	example.edu/6cc545/cw1/cmd/devcert	1.021s
+#13 24.53 ok  	example.edu/6cc545/cw1/examples/firstfunction	1.016s
+#13 26.73 ok  	example.edu/6cc545/cw1/internal/app	2.063s
+#13 26.73 ok  	example.edu/6cc545/cw1/internal/config	1.021s
+#13 26.73 ok  	example.edu/6cc545/cw1/internal/events	1.211s
+#13 26.73 ok  	example.edu/6cc545/cw1/internal/httpapi	1.042s
+#13 26.73 ok  	example.edu/6cc545/cw1/internal/ipc	1.481s
+#13 26.73 ok  	example.edu/6cc545/cw1/internal/model	1.017s
+#13 26.73 ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.059s
+#13 26.73 ok  	example.edu/6cc545/cw1/internal/security	1.015s
+#13 26.73 ok  	example.edu/6cc545/cw1/internal/state	1.025s
+#13 26.73 ok  	example.edu/6cc545/cw1/internal/storage	1.507s
+[exit 0]
+

@@ -1,0 +1,70 @@
+commit: c96966c910340bd28b0b07d3f20b3f926e0e200d
+date:   2026-12-07T13:56:14Z (UTC)
+cwd:    submission root
+
+# Secure stop of node-b: A stays healthy, the remote call fails within NODE_TIMEOUT
+$ docker compose -f compose.secure.yaml stop node-b
+ Container cw2-secure-node-b-1 Stopping 
+ Container cw2-secure-node-b-1 Stopped 
+[exit 0]
+
+$ curl (none) https://localhost:8441/healthz
+{"node_id":"node-a","status":"ok"}
+
+[HTTP 200]
+
+$ curl <reader> -H Authorization: Bearer <token> https://localhost:8441/v1/remote-files?peer_id=node-b
+{"error":"peer_timeout"}
+
+[HTTP 504]
+
+$ docker compose -f compose.secure.yaml start node-b
+ Container cw2-secure-node-b-1 Starting 
+ Container cw2-secure-node-b-1 Started 
+[exit 0]
+
+$ curl <reader> -H Authorization: Bearer <token> https://localhost:8441/v1/remote-files?peer_id=node-b
+{"node_id":"node-b","files":[]}
+
+[HTTP 200]
+
+# Fail-closed startup: the same image with an incomplete security configuration refuses to start
+$ docker compose -f compose.secure.yaml run --rm --no-deps -e JWT_KEY_FILE= node-a
+ Container cw2-secure-node-a-run-d422b559682f Creating 
+ Container cw2-secure-node-a-run-d422b559682f Created 
+2026/12/07 13:56:20 configuration: SECURITY_MODE=required but JWT_KEY_FILE not set
+
+[exit 2]
+
+$ docker compose -f compose.secure.yaml run --rm --no-deps -e TCP_ADDR=0.0.0.0:7000 node-a
+ Container cw2-secure-node-a-run-38e7eac9e090 Creating 
+ Container cw2-secure-node-a-run-38e7eac9e090 Created 
+2026/12/07 13:56:21 configuration: SECURITY_MODE=required forbids the plaintext TCP/UDP transports (unset TCP_ADDR/UDP_ADDR)
+
+[exit 2]
+
+# node-a certificate mounted as node-b: identity != NODE_ID
+$ docker compose -f compose.secure.yaml run --rm --no-deps -e NODE_ID=node-b node-a
+ Container cw2-secure-node-a-run-0f167cdd4de6 Creating 
+ Container cw2-secure-node-a-run-0f167cdd4de6 Created 
+2026/12/07 13:56:22 node stopped: security: certificate identity "node-a" does not match NODE_ID "node-b"
+
+[exit 1]
+
+$ docker compose -f compose.secure.yaml down
+ Container cw2-secure-node-c-1 Stopping 
+ Container cw2-secure-node-a-1 Stopping 
+ Container cw2-secure-node-b-1 Stopping 
+ Container cw2-secure-node-c-1 Stopped 
+ Container cw2-secure-node-c-1 Removing 
+ Container cw2-secure-node-c-1 Removed 
+ Container cw2-secure-node-a-1 Stopped 
+ Container cw2-secure-node-a-1 Removing 
+ Container cw2-secure-node-a-1 Removed 
+ Container cw2-secure-node-b-1 Stopped 
+ Container cw2-secure-node-b-1 Removing 
+ Container cw2-secure-node-b-1 Removed 
+ Network cw2-secure_peers Removing 
+ Network cw2-secure_peers Removed 
+[exit 0]
+
