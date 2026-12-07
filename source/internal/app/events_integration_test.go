@@ -46,6 +46,12 @@ func startNode(t *testing.T, c config.Config) (stop func()) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	return func() {
+		// The shared client transport may hold a speculatively dialled
+		// connection on which no request was ever sent. net/http's Shutdown
+		// counts such StateNew connections as active for 5s (Go issue 22682),
+		// which exceeds a 1s test Timeout. Closing them client-side is what a
+		// well-behaved client does at the end of a session.
+		http.DefaultClient.CloseIdleConnections()
 		cancel()
 		select {
 		case err := <-done:

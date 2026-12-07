@@ -23,8 +23,13 @@ func Fetch(ctx context.Context, address, requester string, timeout time.Duration
 	opCtx, cancel := context.WithTimeout(ctx, timeout) // bound the call; also honours caller cancellation
 	defer cancel()
 
+	// passthrough: hand "host:port" straight to the dialer (OS/Docker DNS A
+	// lookup only). The default dns resolver also queries the TXT record
+	// _grpc_config.<host> and waits for it; in the Compose lab that query is
+	// forwarded upstream and never answers, so every call hit its deadline.
 	conn, err := grpc.NewClient(
-		address,
+		"passthrough:///"+address,
+		grpc.WithDisableServiceConfig(),
 		// Unencrypted ONLY because CW1 is a closed loopback teaching setup.
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithDefaultCallOptions(

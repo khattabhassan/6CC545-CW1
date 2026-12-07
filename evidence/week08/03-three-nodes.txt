@@ -1,0 +1,174 @@
+commit: cb7d739449b328e0ac6249de0de71f074aae98c7
+date:   2026-12-07T13:33:25Z (UTC)
+cwd:    submission root
+
+$ docker compose build
+ Image cw2-lab-node-b Building 
+ Image cw2-lab-node-c Building 
+ Image cw2-lab-node-a Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 2.09kB done
+#1 DONE 0.0s
+
+#2 [node-a internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.99kB 0.0s done
+#2 DONE 0.0s
+
+#3 [node-c internal] load metadata for public.ecr.aws/docker/library/golang:1.27.3-bookworm
+#3 DONE 1.6s
+
+#4 [node-c internal] load metadata for public.ecr.aws/docker/library/debian:bookworm-slim
+#4 DONE 1.6s
+
+#5 [node-b internal] load .dockerignore
+#5 transferring context: 114B 0.0s done
+#5 DONE 0.0s
+
+#6 [node-a runtime 1/5] FROM public.ecr.aws/docker/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#6 resolve public.ecr.aws/docker/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.0s done
+#6 DONE 0.0s
+
+#7 [node-c build 1/8] FROM public.ecr.aws/docker/library/golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0
+#7 resolve public.ecr.aws/docker/library/golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0 0.0s done
+#7 DONE 0.0s
+
+#8 [node-b internal] load build context
+#8 transferring context: 7.54kB 0.0s done
+#8 transferring context: 7.54kB 0.0s done
+#8 DONE 0.0s
+
+#9 [node-a build 3/8] COPY source/go.mod source/go.sum ./
+#9 CACHED
+
+#10 [node-a build 2/8] WORKDIR /src
+#10 CACHED
+
+#11 [node-a build 5/8] COPY source/ ./
+#11 CACHED
+
+#12 [node-a build 6/8] RUN test -f api/files/v1/files.pb.go && test -f api/files/v1/files_grpc.pb.go
+#12 CACHED
+
+#13 [node-a build 7/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/node ./cmd/node
+#13 CACHED
+
+#14 [node-a build 4/8] RUN go mod download
+#14 CACHED
+
+#15 [node-b build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/probe ./cmd/probe
+#15 CACHED
+
+#16 [node-c runtime 3/5] COPY --from=build /out/node /app/node
+#16 CACHED
+
+#17 [node-c runtime 4/5] COPY --from=build /out/probe /app/probe
+#17 CACHED
+
+#18 [node-c runtime 2/5] RUN mkdir -p /app /data && chown -R 65532:65532 /app /data
+#18 CACHED
+
+#19 [node-c runtime 5/5] WORKDIR /app
+#19 CACHED
+
+#20 [node-a] exporting to image
+#20 exporting layers done
+#20 exporting manifest sha256:321a8dff612c30524ad44335c2003d6f771f884cd62978000e2e358a95620f12 done
+#20 exporting config sha256:d32b363f91f970dc552442386841fd7907810824610682b7ae456af84a0390ca done
+#20 exporting attestation manifest sha256:3233b57f659da60e3f4d64ea9bff4a5b5a5c440ac045f3742cf578c9c5015c1b
+#20 exporting attestation manifest sha256:3233b57f659da60e3f4d64ea9bff4a5b5a5c440ac045f3742cf578c9c5015c1b 0.0s done
+#20 exporting manifest list sha256:a17f23e3f5ed76d652610570ee787dea164cf17ec30aca9f11e48273e0e897be 0.0s done
+#20 naming to docker.io/library/cw2-lab-node-a:latest 0.0s done
+#20 unpacking to docker.io/library/cw2-lab-node-a:latest done
+#20 DONE 0.2s
+
+#21 [node-b] exporting to image
+#21 exporting layers done
+#21 exporting manifest sha256:1655693b2c68897bf052672421797783aa6e299c98d8d4f01c1330ddec6bdf35 done
+#21 exporting config sha256:88b049a034690768823e25422740a248a938d5d353f5f868784c8972782f2ebe done
+#21 exporting attestation manifest sha256:7787463feb58083e889653f1996b7039264f4e6435e9f4ca46d4ad9235a9343d 0.0s done
+#21 exporting manifest list sha256:102387e3c0126dd3db35ddc85e14fb20bd20634ee07d3c5c4e1aaa9feb0d4e24 0.0s done
+#21 naming to docker.io/library/cw2-lab-node-b:latest done
+#21 unpacking to docker.io/library/cw2-lab-node-b:latest 0.0s done
+#21 DONE 0.2s
+
+#22 [node-c] exporting to image
+#22 exporting layers done
+#22 exporting manifest sha256:441f4c716c93c77c97162add3f8538e916f3769490acb737895908dc39e1255a done
+#22 exporting config sha256:cf5cf5e5b5e3d7d28d375439b84a70a0592a730612374a0bac2f998e5d7c64af done
+#22 exporting attestation manifest sha256:c6abf046117efeb4e6871e96256b1194173f00610992bfb87bcebbc84a4b09f4 0.0s done
+#22 exporting manifest list sha256:5e3cc9202cda92ff572c416296a72ae8e61d16a742caf2d6f05b9063b22d4544 0.0s done
+#22 naming to docker.io/library/cw2-lab-node-c:latest done
+#22 unpacking to docker.io/library/cw2-lab-node-c:latest 0.0s done
+#22 DONE 0.2s
+
+#23 [node-b] resolving provenance for metadata file
+#23 DONE 0.1s
+
+#24 [node-c] resolving provenance for metadata file
+#24 DONE 0.0s
+
+#25 [node-a] resolving provenance for metadata file
+#25 DONE 0.1s
+ Image cw2-lab-node-b Built 
+ Image cw2-lab-node-c Built 
+ Image cw2-lab-node-a Built 
+[exit 0]
+
+$ docker compose up -d
+ Volume cw2-lab_data-c Creating 
+ Volume cw2-lab_data-b Creating 
+ Network cw2-lab_peers Creating 
+ Volume cw2-lab_data-a Creating 
+ Volume cw2-lab_data-b Created 
+ Volume cw2-lab_data-a Created 
+ Volume cw2-lab_data-c Created 
+ Network cw2-lab_peers Created 
+ Container cw2-lab-node-c-1 Creating 
+ Container cw2-lab-node-a-1 Creating 
+ Container cw2-lab-node-b-1 Creating 
+ Container cw2-lab-node-b-1 Created 
+ Container cw2-lab-node-a-1 Created 
+ Container cw2-lab-node-c-1 Created 
+ Container cw2-lab-node-c-1 Starting 
+ Container cw2-lab-node-a-1 Starting 
+ Container cw2-lab-node-b-1 Starting 
+ Container cw2-lab-node-a-1 Started 
+ Container cw2-lab-node-c-1 Started 
+ Container cw2-lab-node-b-1 Started 
+[exit 0]
+
+# wait for health
+$ docker compose ps --format table {{.Service}}\t{{.State}}\t{{.Health}}\t{{.Ports}}
+SERVICE   STATE     <no value>   PORTS
+node-a    running   healthy      127.0.0.1:8081->8080/tcp
+node-b    running   healthy      127.0.0.1:8082->8080/tcp
+node-c    running   healthy      127.0.0.1:8083->8080/tcp
+[exit 0]
+
+$ docker images --digests --format {{.Repository}}:{{.Tag}} {{.Digest}} public.ecr.aws/docker/library/golang
+[exit 0]
+
+$ docker images --digests --format {{.Repository}}:{{.Tag}} {{.Digest}} public.ecr.aws/docker/library/debian
+[exit 0]
+
+# Three distinct identities from the real node (not deploycheck: no 'mode' field)
+$ curl http://127.0.0.1:8081/healthz
+{"node_id":"node-a","status":"ok"}
+
+[HTTP 200 in 0.104982s]
+
+$ curl http://127.0.0.1:8082/healthz
+{"node_id":"node-b","status":"ok"}
+
+[HTTP 200 in 0.023057s]
+
+$ curl http://127.0.0.1:8083/healthz
+{"node_id":"node-c","status":"ok"}
+
+[HTTP 200 in 0.027143s]
+
+# Environment actually seen by node-b (non-secret):
+$ docker compose exec -T node-b /app/node -help
+OCI runtime exec failed: exec failed: unable to start container process: exec: "C:/Program Files/Git/app/node": stat C:/Program Files/Git/app/node: no such file or directory
+[exit 127]
+

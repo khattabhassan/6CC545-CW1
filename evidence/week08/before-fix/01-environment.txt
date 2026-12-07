@@ -1,0 +1,18 @@
+commit: cb7d739449b328e0ac6249de0de71f074aae98c7
+date:   2026-12-07T13:32:12Z (UTC)
+cwd:    submission root
+
+$ docker version --format client {{.Client.Version}} / server {{.Server.Version}} ({{.Server.Os}}/{{.Server.Arch}})
+client 29.9.3 / server 29.9.3 (linux/amd64)
+[exit 0]
+
+$ docker compose version
+Docker Compose version v5.7.1
+[exit 0]
+
+$ docker compose config --quiet
+[exit 0]
+
+# Active application target:
+        APP_PACKAGE: ./cmd/node
+

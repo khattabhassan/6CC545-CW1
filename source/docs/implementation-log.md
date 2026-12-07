@@ -176,3 +176,36 @@ Linux build image (cgo + gcc). Result in `evidence/week08`.
 Remaining limitation: the peer ID registered from a seed comes from the DNS name
 and is not authenticated (Week 9 adds certificates; Week 10 membership). Traffic
 is still plaintext on the bridge.
+
+Problem encountered (1): the first evidence run of the Linux `-race` targets
+failed, while every package passed on Windows:
+
+    --- FAIL: TestFailedReplacementKeepsOldVersionThroughRoute (1.03s)
+        events_integration_test.go:53: node node-a stopped with HTTP shutdown: context deadline exceeded
+
+There was no `DATA RACE` report. Diagnosis: `net/http`'s `Server.Shutdown`
+treats a connection that has been accepted but never carried a request
+(`StateNew`) as active for up to 5 s (Go issue 22682). The shared test client
+had dialled a spare keep-alive connection, and the test node's 1 s `Timeout`
+expired first. The node itself was correct: it force-closed the connection and
+reported the missed deadline, as `Run` is designed to. Change made: the test
+helper now calls `http.DefaultClient.CloseIdleConnections()` before stopping
+a node. I left the deadline check in `Run` unchanged, so a real stuck request
+is still reported. Check: `go test -race -count=15 ./internal/app` passes in
+`golang:1.27.3-bookworm`. The failing output is kept in
+`evidence/week08/before-fix/02-docker-test-targets*.txt`.
+
+Problem encountered (2): in the first live run, every
+`/v1/remote-files?peer_id=…` returned no reply after 4 s, the HTTP
+`WriteTimeout`. gRPC debug logging (`GRPC_GO_LOG_SEVERITY_LEVEL=info`) showed
+the channel never received a resolver update. grpc-go's default `dns`
+resolver also queries the TXT record `_grpc_config.node-b` and waits for it.
+Docker's embedded DNS forwards that query upstream, where it never answers.
+Week 6 TCP forwarding to the same names worked, because it uses a plain A
+lookup. Change made: `rpcfiles.Fetch` dials `passthrough:///host:port` with
+`WithDisableServiceConfig()`. Name resolution is then the ordinary OS/Docker
+lookup. Check: the rerun of `scripts/evidence/week08.sh` (files `03`-`05`).
+The failing run is in `evidence/week08/before-fix/04-*.txt`. A secondary bug
+followed: the failed call was not bounded by `NODE_TIMEOUT` (2 s) but by the
+HTTP write timeout. Closing the channel also waited about 2 s for the stuck
+resolver.
