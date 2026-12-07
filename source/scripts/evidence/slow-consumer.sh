@@ -50,8 +50,9 @@ docker compose $F down -v >/dev/null 2>&1
 R=$(tok -role reader -sub evidence-reader -ttl 10m)
 W=$(tok -role writer -sub evidence-writer -ttl 10m)
 
-{ echo "# Before the burst: node-a has 4 subscribers (counter, log, peer notices, sync)"
-  echo "# plus the slow one = 5; node-b has the usual 4."
+{ echo "# Before the burst. Subscribers per node: counter, log, peer notices, sync, and one"
+  echo "# forwarder per peer (2) = 6. node-a has the slow one as well = 7."
+  echo "# Each file.added reaches 5 subscribers on node-a: counter, log, slow, 2 forwarders."
   show node-a 8441
   show node-b 8442
 
