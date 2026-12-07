@@ -1,0 +1,49 @@
+commit: 750bfc5c61eea57896dfb6ce739ae501b1416b1b
+date:   2026-12-07T14:09:30Z (UTC)
+cwd:    submission root
+
+# Concurrent writes of ONE name on node-b and node-c (no coordinator):
+$ curl <writer> -X PUT -H 'X-Content-SHA256: fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1' --data-binary 'plan from node-b' https://localhost:8442/v1/files/plan.txt   # node-b
+$ curl <writer> -X PUT -H 'X-Content-SHA256: fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1' --data-binary 'plan from node-c' https://localhost:8443/v1/files/plan.txt   # node-c
+{"event":{"delivered":4,"dropped":0,"id":"node-b-2","kind":"file.added"},"file":{"name":"plan.txt","size":16,"sha256":"fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1","modified_unix":0}}
+
+
+{"event":{"delivered":4,"dropped":0,"id":"node-c-3","kind":"file.added"},"file":{"name":"plan.txt","size":16,"sha256":"fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1","modified_unix":0}}
+
+
+# Decision on every node (higher version wins, then larger writer_id):
+node-a plan.txt version=2 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+node-b plan.txt version=2 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+node-c plan.txt version=2 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+
+$ curl <reader> https://localhost:8441/v1/files/plan.txt   # node-a
+plan from node-c
+
+$ curl <reader> https://localhost:8442/v1/files/plan.txt   # node-b
+plan from node-c
+
+$ curl <reader> https://localhost:8443/v1/files/plan.txt   # node-c
+plan from node-c
+
+# Repeated decision after two more anti-entropy rounds (stable):
+node-a plan.txt version=2 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+node-b plan.txt version=2 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+node-c plan.txt version=2 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+
+# A later write on node-a gets a HIGHER version than anything it observed, and wins everywhere:
+$ curl <writer> -X PUT -H 'X-Content-SHA256: e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7' --data-binary 'plan revised on node-a' https://localhost:8441/v1/files/plan.txt   # node-a
+{"event":{"delivered":4,"dropped":0,"id":"node-a-4","kind":"file.added"},"file":{"name":"plan.txt","size":22,"sha256":"e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7","modified_unix":0}}
+
+
+node-a plan.txt version=3 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+node-b plan.txt version=3 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+node-c plan.txt version=3 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+
+# A bad integrity claim is rejected and changes nothing anywhere:
+$ curl <writer> -X PUT -H 'X-Content-SHA256: <digest of different bytes>' ... /v1/files/plan.txt
+{"error":"integrity_mismatch"}
+
+node-a plan.txt version=3 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+node-b plan.txt version=3 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+node-c plan.txt version=3 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+

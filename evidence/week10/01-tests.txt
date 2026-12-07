@@ -1,0 +1,85 @@
+commit: 750bfc5c61eea57896dfb6ce739ae501b1416b1b
+date:   2026-12-07T14:07:54Z (UTC)
+cwd:    submission root
+
+# Week 10 tests (verbose) and the full suite
+$ sh -c cd source && go test -count=1 -v ./internal/membership ./internal/syncstate ./internal/transfer 2>&1 | grep -E '^(--- |ok|FAIL)'
+--- PASS: TestScaffoldAllocation (0.00s)
+--- PASS: TestFreshnessOrder (0.00s)
+--- PASS: TestRejectedReplayDoesNotRefreshLiveness (0.00s)
+--- PASS: TestInvalidInputDoesNotPoisonState (0.00s)
+--- PASS: TestExpiryIsSortedAndUsesLocalTime (0.00s)
+--- PASS: TestRestoreValidatesAndNeverRevives (0.00s)
+ok  	example.edu/6cc545/cw1/internal/membership	0.022s
+--- PASS: TestWorkbookConflictExercise (0.00s)
+--- PASS: TestPlanBothDirectionsConverge (0.00s)
+--- PASS: TestPlanReplayAndEquivocation (0.00s)
+--- PASS: TestPlanRejectsMalformedRecords (0.00s)
+--- PASS: TestNextVersionOverflow (0.00s)
+ok  	example.edu/6cc545/cw1/internal/syncstate	0.023s
+--- PASS: TestFailedTransfersPreserveOldVersion (0.34s)
+--- PASS: TestFetchRejectsBadRequestsWithoutNetwork (0.00s)
+ok  	example.edu/6cc545/cw1/internal/transfer	0.381s
+[exit 0]
+
+$ sh -c cd source && go test -count=1 -v -run 'ThreeNodes|Announce|Durable|Sync' ./internal/app 2>&1 | grep -E '^(=== RUN|--- |    sync_|ok|FAIL)'
+=== RUN   TestThreeNodesMembershipTransferAndConflict
+--- PASS: TestThreeNodesMembershipTransferAndConflict (1.09s)
+=== RUN   TestAnnounceReplayIdentityAndRestart
+--- PASS: TestAnnounceReplayIdentityAndRestart (0.64s)
+=== RUN   TestDurableStateFailsClosed
+    sync_integration_test.go:269: corrupt identity: refused: state: corrupt identity: C:\Users\L\AppData\Local\Temp\TestDurableStateFailsClosed909925103\002\state\identity.json: invalid character 'n' looking for beginning of object key string
+    sync_integration_test.go:269: missing identity: refused: state: C:\Users\L\AppData\Local\Temp\TestDurableStateFailsClosed909925103\002\state\identity.json missing from an existing state directory; refusing to restart at incarnation 1
+    sync_integration_test.go:269: other node's dir: refused: state: directory belongs to "node-z", not "node-a"
+    sync_integration_test.go:269: corrupt catalogue: refused: state: catalogue entry: invalid versioned record: invalid portable file name "../x": use 1-128 of A-Z a-z 0-9 . _ - starting with a letter or digit
+--- PASS: TestDurableStateFailsClosed (0.05s)
+=== RUN   TestSyncRejectsCorruptTransferAndKeepsOldVersion
+--- PASS: TestSyncRejectsCorruptTransferAndKeepsOldVersion (0.03s)
+=== RUN   TestSyncQuarantinesEquivocation
+--- PASS: TestSyncQuarantinesEquivocation (0.02s)
+=== RUN   TestSyncRacesLocalWriteAndReverseOrder
+--- PASS: TestSyncRacesLocalWriteAndReverseOrder (0.13s)
+=== RUN   TestSyncCancelDuringTransferKeepsCommittedFile
+--- PASS: TestSyncCancelDuringTransferKeepsCommittedFile (0.16s)
+ok  	example.edu/6cc545/cw1/internal/app	2.173s
+[exit 0]
+
+$ sh -c cd source && go vet ./... && go test -count=1 ./... 2>&1 | grep -v 'no test files'
+ok  	example.edu/6cc545/cw1/cmd/devcert	0.069s
+ok  	example.edu/6cc545/cw1/examples/firstfunction	0.043s
+ok  	example.edu/6cc545/cw1/internal/app	3.102s
+ok  	example.edu/6cc545/cw1/internal/config	0.061s
+ok  	example.edu/6cc545/cw1/internal/events	0.193s
+ok  	example.edu/6cc545/cw1/internal/httpapi	0.074s
+ok  	example.edu/6cc545/cw1/internal/ipc	0.501s
+ok  	example.edu/6cc545/cw1/internal/membership	0.049s
+ok  	example.edu/6cc545/cw1/internal/model	0.054s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	0.081s
+ok  	example.edu/6cc545/cw1/internal/security	0.043s
+ok  	example.edu/6cc545/cw1/internal/state	0.060s
+ok  	example.edu/6cc545/cw1/internal/storage	0.241s
+ok  	example.edu/6cc545/cw1/internal/syncstate	0.053s
+ok  	example.edu/6cc545/cw1/internal/transfer	0.410s
+[exit 0]
+
+# Race detector (Linux image), whole module
+$ sh -c docker build --progress=plain --no-cache-filter test --target test . 2>&1 | grep -E 'go version|^#[0-9]+ [0-9.]+ (ok|FAIL|---|panic)|ERROR|WARNING: DATA RACE'
+#13 [test 1/1] RUN go version && CGO_ENABLED=1 go test -race ./... -count=1 -timeout 120s
+#13 0.234 go version go1.27.3 linux/amd64
+#13 23.85 ok  	example.edu/6cc545/cw1/cmd/devcert	1.020s
+#13 24.70 ok  	example.edu/6cc545/cw1/examples/firstfunction	1.014s
+#13 29.57 ok  	example.edu/6cc545/cw1/internal/app	4.486s
+#13 29.57 ok  	example.edu/6cc545/cw1/internal/config	1.021s
+#13 29.57 ok  	example.edu/6cc545/cw1/internal/events	1.222s
+#13 29.57 ok  	example.edu/6cc545/cw1/internal/httpapi	1.044s
+#13 29.57 ok  	example.edu/6cc545/cw1/internal/ipc	1.482s
+#13 29.57 ok  	example.edu/6cc545/cw1/internal/membership	1.020s
+#13 29.57 ok  	example.edu/6cc545/cw1/internal/model	1.019s
+#13 29.57 ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.069s
+#13 29.57 ok  	example.edu/6cc545/cw1/internal/security	1.015s
+#13 29.57 ok  	example.edu/6cc545/cw1/internal/state	1.024s
+#13 29.57 ok  	example.edu/6cc545/cw1/internal/storage	1.498s
+#13 29.57 ok  	example.edu/6cc545/cw1/internal/syncstate	1.045s
+#13 29.57 ok  	example.edu/6cc545/cw1/internal/transfer	1.417s
+[exit 0]
+

@@ -16,9 +16,13 @@ CURL="curl -sS -m 10 --ssl-no-revoke --cacert secrets/ca.crt"
 port() { case $1 in node-a) echo 8441;; node-b) echo 8442;; node-c) echo 8443;; esac; }
 get() { echo "\$ curl <reader> https://localhost:$(port "$1")$2   # $1"; $CURL -H "Authorization: Bearer $R" "https://localhost:$(port "$1")$2"; echo; echo; }
 put() { # node name content
-  printf '%s' "$3" > .w10.tmp; s=$(sha256sum .w10.tmp | cut -d' ' -f1)
-  echo "\$ curl <writer> -X PUT -H 'X-Content-SHA256: $s' --data-binary '$3' https://localhost:$(port "$1")/v1/files/$2   # $1"
-  $CURL -H "Authorization: Bearer $W" -H "X-Content-SHA256: $s" -X PUT --data-binary @.w10.tmp "https://localhost:$(port "$1")/v1/files/$2"; echo; echo; rm -f .w10.tmp; }
+  # one temp file per node: concurrent put calls must not share it
+  tf=".w10-$1.tmp"; printf '%s' "$3" > "$tf"; s=$(sha256sum "$tf" | cut -d' ' -f1)
+  out=$($CURL -H "Authorization: Bearer $W" -H "X-Content-SHA256: $s" -X PUT --data-binary @"$tf" "https://localhost:$(port "$1")/v1/files/$2" 2>&1); rm -f "$tf"
+  printf '%s
+%s
+
+' "\$ curl <writer> -X PUT -H 'X-Content-SHA256: $s' --data-binary '$3' https://localhost:$(port "$1")/v1/files/$2   # $1" "$out"; }
 members() { # compact membership line per node
   for n in node-a node-b node-c; do
     $CURL -m 3 -H "Authorization: Bearer $R" "https://localhost:$(port $n)/v1/membership" 2>/dev/null | python -c "import sys,json

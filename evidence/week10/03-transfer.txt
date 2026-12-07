@@ -1,0 +1,30 @@
+commit: 750bfc5c61eea57896dfb6ce739ae501b1416b1b
+date:   2026-12-07T14:09:21Z (UTC)
+cwd:    submission root
+
+# Write on node-a only; B and C fetch it over mTLS and verify the digest before commit
+$ curl <writer> -X PUT -H 'X-Content-SHA256: f1c89fb749d913c58d072edfe4d9c1a3d6c006238ef6100d8e7b45b9dd952db5' --data-binary 'week10 report written on node-a' https://localhost:8441/v1/files/report.txt   # node-a
+{"event":{"delivered":4,"dropped":0,"id":"node-a-1","kind":"file.added"},"file":{"name":"report.txt","size":31,"sha256":"f1c89fb749d913c58d072edfe4d9c1a3d6c006238ef6100d8e7b45b9dd952db5","modified_unix":0}}
+
+
+$ curl <reader> https://localhost:8441/v1/files/report.txt   # node-a
+week10 report written on node-a
+
+$ curl <reader> https://localhost:8442/v1/files/report.txt   # node-b
+week10 report written on node-a
+
+$ curl <reader> https://localhost:8443/v1/files/report.txt   # node-c
+week10 report written on node-a
+
+# Same (version, writer, sha256) on every node:
+node-a report.txt version=1 writer=node-a sha256=f1c89fb749d913c58d072edfe4d9c1a3d6c006238ef6100d8e7b45b9dd952db5
+node-b report.txt version=1 writer=node-a sha256=f1c89fb749d913c58d072edfe4d9c1a3d6c006238ef6100d8e7b45b9dd952db5
+node-c report.txt version=1 writer=node-a sha256=f1c89fb749d913c58d072edfe4d9c1a3d6c006238ef6100d8e7b45b9dd952db5
+
+node-c-1  | 2026/12/07 14:09:21 node=node-c sync committed name=report.txt version=1 writer=node-a from=node-a sha256=f1c89fb749d913c58d072edfe4d9c1a3d6c006238ef6100d8e7b45b9dd952db5
+node-b-1  | 2026/12/07 14:09:21 node=node-b sync committed name=report.txt version=1 writer=node-a from=node-a sha256=f1c89fb749d913c58d072edfe4d9c1a3d6c006238ef6100d8e7b45b9dd952db5
+
+$ curl <reader> https://localhost:8442/v1/sync   # node-b
+{"backoff":{},"catalog":[{"name":"report.txt","size":31,"sha256":"f1c89fb749d913c58d072edfe4d9c1a3d6c006238ef6100d8e7b45b9dd952db5","version":1,"writer_id":"node-a"}],"node_id":"node-b","policy":"interval 5s, 2 workers, per-file deadline 8s, order (version, writer_id)","quarantined":{},"stats":{"catalog_failures":0,"equivocations":0,"fetch_failed":0,"fetched":1,"rounds":5,"stale_proposals":0}}
+
+

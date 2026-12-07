@@ -1,0 +1,192 @@
+commit: 750bfc5c61eea57896dfb6ce739ae501b1416b1b
+date:   2026-12-07T14:09:01Z (UTC)
+cwd:    submission root
+
+# Seeds form a ring (a->b, b->c, c->a): each node starts knowing ONE address.
+      3       ALLOWED_PEERS: node-a,node-b,node-c
+      3       GOSSIP_INTERVAL: 1s
+      1       PEER_SEEDS: https://node-a:9444
+      1       PEER_SEEDS: https://node-b:9444
+      1       PEER_SEEDS: https://node-c:9444
+      3       PEER_TTL: 4s
+      3       SYNC_INTERVAL: 5s
+      3       SYNC_WORKERS: "2"
+      1   ALLOWED_PEERS: node-a,node-b,node-c
+      1   GOSSIP_INTERVAL: 1s
+      1   PEER_TTL: 4s
+      1   SYNC_INTERVAL: 5s
+      1   SYNC_WORKERS: "2"
+
+$ docker compose -f compose.secure.yaml up --build -d
+ Image cw2-secure-node-c Building 
+ Image cw2-secure-node-a Building 
+ Image cw2-secure-node-b Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 2.11kB done
+#1 DONE 0.0s
+
+#2 [node-b internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.99kB done
+#2 DONE 0.0s
+
+#3 [node-c internal] load metadata for public.ecr.aws/docker/library/debian:bookworm-slim
+#3 ...
+
+#4 [node-c internal] load metadata for public.ecr.aws/docker/library/golang:1.27.3-bookworm
+#4 DONE 0.2s
+
+#3 [node-c internal] load metadata for public.ecr.aws/docker/library/debian:bookworm-slim
+#3 DONE 1.2s
+
+#5 [node-c internal] load .dockerignore
+#5 transferring context: 114B done
+#5 DONE 0.0s
+
+#6 [node-a runtime 1/5] FROM public.ecr.aws/docker/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#6 resolve public.ecr.aws/docker/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.0s done
+#6 DONE 0.0s
+
+#7 [node-a build 1/8] FROM public.ecr.aws/docker/library/golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0
+#7 resolve public.ecr.aws/docker/library/golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0 0.0s done
+#7 DONE 0.0s
+
+#8 [node-c internal] load build context
+#8 transferring context: 9.65kB 0.0s done
+#8 DONE 0.0s
+
+#9 [node-b build 3/8] COPY source/go.mod source/go.sum ./
+#9 CACHED
+
+#10 [node-b build 5/8] COPY source/ ./
+#10 CACHED
+
+#11 [node-b build 7/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/node ./cmd/node
+#11 CACHED
+
+#12 [node-b build 6/8] RUN test -f api/files/v1/files.pb.go && test -f api/files/v1/files_grpc.pb.go
+#12 CACHED
+
+#13 [node-b build 2/8] WORKDIR /src
+#13 CACHED
+
+#14 [node-b build 4/8] RUN go mod download
+#14 CACHED
+
+#15 [node-b build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/probe ./cmd/probe
+#15 CACHED
+
+#16 [node-b runtime 4/5] COPY --from=build /out/probe /app/probe
+#16 CACHED
+
+#17 [node-b runtime 3/5] COPY --from=build /out/node /app/node
+#17 CACHED
+
+#18 [node-b runtime 2/5] RUN mkdir -p /app /data && chown -R 65532:65532 /app /data
+#18 CACHED
+
+#19 [node-b runtime 5/5] WORKDIR /app
+#19 CACHED
+
+#18 [node-a runtime 2/5] RUN mkdir -p /app /data && chown -R 65532:65532 /app /data
+#18 CACHED
+
+#17 [node-a runtime 3/5] COPY --from=build /out/node /app/node
+#17 CACHED
+
+#16 [node-a runtime 4/5] COPY --from=build /out/probe /app/probe
+#16 CACHED
+
+#19 [node-a runtime 5/5] WORKDIR /app
+#19 CACHED
+
+#20 [node-a] exporting to image
+#20 exporting layers done
+#20 exporting manifest sha256:eacc74095e87f88018e68d0a543ce521624162932d2f9c2e8badd89e5788e3a9 done
+#20 exporting config sha256:835b5215f78b1771b04030c5a821e98977ee20a7f2142695666bde02f2202061 done
+#20 exporting attestation manifest sha256:0b4381e64286d4c1a7c054341f241058e687fb8c2fd0dfd45020920da0560013 0.0s done
+#20 exporting manifest list sha256:4f7dfd9d4493eecc338c7bd5fce2d9d4919a24b0a54392d9fa3ab90095545137 0.0s done
+#20 naming to docker.io/library/cw2-secure-node-a:latest
+#20 naming to docker.io/library/cw2-secure-node-a:latest done
+#20 unpacking to docker.io/library/cw2-secure-node-a:latest done
+#20 DONE 0.1s
+
+#21 [node-b] exporting to image
+#21 exporting layers done
+#21 exporting manifest sha256:f07745c55229354a7e3a2c3ee7e2596cf2d4ae3332fdf8e2e9365febfb29f120 done
+#21 exporting config sha256:ba8ed340b12582fab3bef7cf9a73258337c7a07d054c7d0320d3295b38ec6312 done
+#21 exporting attestation manifest sha256:0314a302fc0c39579803b02d20d5abefcfdfb13ec5eeb8982dadaed9018b0620 0.0s done
+#21 exporting manifest list sha256:3393a36daa69ec769b45910277827c166eec4e4335052ceac999353b29cafb59 0.0s done
+#21 naming to docker.io/library/cw2-secure-node-b:latest done
+#21 unpacking to docker.io/library/cw2-secure-node-b:latest done
+#21 DONE 0.1s
+
+#22 [node-c] exporting to image
+#22 exporting layers done
+#22 exporting manifest sha256:965027c7cdebe46c2a1c32668fc362c1a33420068c38578383b739235a351c4b done
+#22 exporting config sha256:efafa77600fe83e3043e7f85e05cc5dadded7b1943ac330b9c7f8eb69df78fda done
+#22 exporting attestation manifest sha256:1cdf7ad7fe15f22221291b5125022a5d4923a3ca0a7491af7d9c671cd7a1017e 0.0s done
+#22 exporting manifest list sha256:277df8cf8904b9e2c1c353f9f083f80e41da830e88f2aebd7df6f8128e2d4f0d 0.0s done
+#22 naming to docker.io/library/cw2-secure-node-c:latest done
+#22 unpacking to docker.io/library/cw2-secure-node-c:latest done
+#22 DONE 0.1s
+
+#23 [node-a] resolving provenance for metadata file
+#23 DONE 0.0s
+
+#24 [node-b] resolving provenance for metadata file
+#24 DONE 0.0s
+
+#25 [node-c] resolving provenance for metadata file
+#25 DONE 0.0s
+ Image cw2-secure-node-c Built 
+ Image cw2-secure-node-a Built 
+ Image cw2-secure-node-b Built 
+ Volume cw2-secure_data-c Creating 
+ Volume cw2-secure_data-b Creating 
+ Network cw2-secure_peers Creating 
+ Volume cw2-secure_data-a Creating 
+ Volume cw2-secure_data-a Created 
+ Volume cw2-secure_data-c Created 
+ Volume cw2-secure_data-b Created 
+ Network cw2-secure_peers Created 
+ Container cw2-secure-node-c-1 Creating 
+ Container cw2-secure-node-a-1 Creating 
+ Container cw2-secure-node-b-1 Creating 
+ Container cw2-secure-node-b-1 Created 
+ Container cw2-secure-node-c-1 Created 
+ Container cw2-secure-node-a-1 Created 
+ Container cw2-secure-node-c-1 Starting 
+ Container cw2-secure-node-a-1 Starting 
+ Container cw2-secure-node-b-1 Starting 
+ Container cw2-secure-node-c-1 Started 
+ Container cw2-secure-node-a-1 Started 
+ Container cw2-secure-node-b-1 Started 
+[exit 0]
+
+$ docker compose -f compose.secure.yaml ps --format table {{.Service}}\t{{.State}}\t{{.Status}}
+SERVICE   STATE     STATUS
+node-a    running   Up 13 seconds (healthy)
+node-b    running   Up 13 seconds (healthy)
+node-c    running   Up 13 seconds (healthy)
+[exit 0]
+
+# All three authenticated memberships (identity = verified certificate URI):
+node-a incarnation=1 live=['node-b', 'node-c'] watermarks={'node-b': [1, 44], 'node-c': [1, 46]}
+node-b incarnation=1 live=['node-a', 'node-c'] watermarks={'node-a': [1, 42], 'node-c': [1, 48]}
+node-c incarnation=1 live=['node-a', 'node-b'] watermarks={'node-a': [1, 43], 'node-b': [1, 46]}
+
+$ curl <reader> https://localhost:8441/v1/membership   # node-a
+{"candidates":["https://node-c:9444"],"live":[{"id":"node-b","address":"https://node-b:9444","incarnation":1,"sequence":47,"last_seen_ms_ago":125},{"id":"node-c","address":"https://node-c:9444","incarnation":1,"sequence":50,"last_seen_ms_ago":125}],"node_id":"node-a","self":{"address":"https://node-a:9444","incarnation":1,"sequence":45},"stats":{"accepted":43,"identity_rejected":0,"invalid":0,"not_allowed":0,"replay_rejected":0,"send_failures":2},"ttl":"4s","watermarks":{"node-b":[1,47],"node-c":[1,50]}}
+
+
+# Join log lines (third-party candidates become members only after a direct mTLS exchange):
+node-c-1  | 2026/12/07 14:09:05 node=node-c membership incarnation=1 restored_watermarks=0 seeds=[https://node-a:9444]
+node-a-1  | 2026/12/07 14:09:06 node=node-a membership incarnation=1 restored_watermarks=0 seeds=[https://node-b:9444]
+node-b-1  | 2026/12/07 14:09:06 node=node-b membership incarnation=1 restored_watermarks=0 seeds=[https://node-c:9444]
+node-b-1  | 2026/12/07 14:09:06 node=node-b membership join id=node-c address=https://node-c:9444 incarnation=1 sequence=2
+node-c-1  | 2026/12/07 14:09:06 node=node-c membership join id=node-b address=https://node-b:9444 incarnation=1 sequence=1
+node-a-1  | 2026/12/07 14:09:09 node=node-a membership join id=node-c address=https://node-c:9444 incarnation=1 sequence=8
+node-c-1  | 2026/12/07 14:09:09 node=node-c membership join id=node-a address=https://node-a:9444 incarnation=1 sequence=3
+node-a-1  | 2026/12/07 14:09:10 node=node-a membership join id=node-b address=https://node-b:9444 incarnation=1 sequence=7
+node-b-1  | 2026/12/07 14:09:10 node=node-b membership join id=node-a address=https://node-a:9444 incarnation=1 sequence=5
+
