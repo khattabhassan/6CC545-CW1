@@ -98,10 +98,24 @@ From the submission root, with a clean working tree and `secrets/` present:
 ```sh
 sh source/scripts/evidence/final.sh     # evidence/final/ (RT0, AT1-AT7)
 sh source/scripts/evidence/week10.sh    # one week's checkpoint flow
+sh source/scripts/evidence/slow-consumer.sh  # live slow subscriber (evidence/final/live-events/)
 ```
 
 The weekly scripts `week06.sh` and `week07.sh` run from `source/`. The others
 run from the submission root.
+
+Viva demo of the slow subscriber by hand (PowerShell):
+
+```powershell
+$env:DEMO_SLOW_CONSUMER='2s'; docker compose -f compose.secure.yaml up --build -d
+```
+
+Then upload 100 or more files to node-a and read `/v1/events`.
+Remove the variable (`Remove-Item Env:DEMO_SLOW_CONSUMER`) for normal runs.
+
+Lab node certificates last 48 hours. If they have expired, generate a new set
+with `devcert` into a new directory (it refuses to overwrite) and update the
+`secrets:` paths, or move the old `secrets/` aside first.
 
 ## 6. Troubleshooting
 
