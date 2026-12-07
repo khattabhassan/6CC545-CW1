@@ -99,6 +99,9 @@ From the submission root, with a clean working tree and `secrets/` present:
 sh source/scripts/evidence/final.sh     # evidence/final/ (RT0, AT1-AT7)
 sh source/scripts/evidence/week10.sh    # one week's checkpoint flow
 sh source/scripts/evidence/slow-consumer.sh  # live slow subscriber (evidence/final/live-events/)
+sh source/scripts/evidence/peer-attacks.sh   # live attacks on the peer listener (live-security/07)
+sh source/scripts/evidence/race-linux-tag.sh week06 "./internal/events ./internal/app"   # Linux -race at a tag
+sh source/scripts/evidence/race-linux-harnessfix.sh week06   # same tag, Week 8 test-helper fix only
 ```
 
 The weekly scripts `week06.sh` and `week07.sh` run from `source/`. The others

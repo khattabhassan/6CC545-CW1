@@ -1,0 +1,141 @@
+week07 race detector run in Linux, recorded after the checkpoint.
+Source: tag week07 = 667332c02f05ea1233c4d06ec6869dc0c9b6a289, exported with git archive, unchanged.
+Why later: at the checkpoint the race detector could not run on the Windows host
+(no C compiler; see 02-race-windows.txt). From Week 8 the suite runs in the Linux
+build image; this file applies the same Linux run to the week07 tag.
+Recorded: 2026-12-07T15:38:28Z (UTC), repository HEAD fb8f7932f9a5e7f8212485d8715e8092c6c20db5
+
+$ go version; go env CGO_ENABLED
+go version go1.27.3 linux/amd64
+1
+[exit 0]
+
+$ go test -race -count=3 ./...                      (whole module at week07)
+ok  	example.edu/6cc545/cw1/examples/firstfunction	1.024s
+2026/12/07 15:40:48 node=node-a storage: no -data-dir given, using ephemeral /tmp/cw2-node-a-600248143
+2026/12/07 15:40:48 node=node-a storage: no -data-dir given, using ephemeral /tmp/cw2-node-a-428384326
+2026/12/07 15:40:48 node=node-a http=127.0.0.1:44971 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:48 node=node-b storage: no -data-dir given, using ephemeral /tmp/cw2-node-b-2207812037
+2026/12/07 15:40:48 node=node-b http=127.0.0.1:39183 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:48 node=node-a storage: no -data-dir given, using ephemeral /tmp/cw2-node-a-2855233160
+2026/12/07 15:40:48 node=node-a http=127.0.0.1:38901 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:48 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=report.txt
+2026/12/07 15:40:48 event node=node-b source=peer kind=peer.file.added id=node-a-1 origin=node-a name=report.txt
+--- FAIL: TestEventsTwoNodesThroughApplication (1.10s)
+    events_integration_test.go:53: node node-a stopped with HTTP shutdown: context deadline exceeded
+2026/12/07 15:40:49 node=node-a storage: no -data-dir given, using ephemeral /tmp/cw2-node-a-1400917837
+2026/12/07 15:40:49 node=node-a http=127.0.0.1:40773 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:49 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=x.txt
+2026/12/07 15:40:49 event forward node=node-a peer=127.0.0.1:38233 id=node-a-1 outcome=dropped attempts=3 reason="tcp dial: dial tcp 127.0.0.1:38233: connect: connection refused"
+2026/12/07 15:40:49 node=node-a http=127.0.0.1:46385 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:49 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=good.txt
+--- FAIL: TestStorageRoutePublishesOnlyAfterCommit (1.07s)
+    events_integration_test.go:53: node node-a stopped with HTTP shutdown: context deadline exceeded
+2026/12/07 15:40:50 node=node-a http=127.0.0.1:34623 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:50 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=doc.txt
+2026/12/07 15:40:50 node=node-a storage: no -data-dir given, using ephemeral /tmp/cw2-node-a-287051622
+2026/12/07 15:40:50 node=node-a storage: no -data-dir given, using ephemeral /tmp/cw2-node-a-2810231379
+2026/12/07 15:40:50 node=node-a http=127.0.0.1:36657 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:50 node=node-b storage: no -data-dir given, using ephemeral /tmp/cw2-node-b-1318437263
+2026/12/07 15:40:50 node=node-b http=127.0.0.1:39377 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:50 node=node-a storage: no -data-dir given, using ephemeral /tmp/cw2-node-a-1071834566
+2026/12/07 15:40:50 node=node-a http=127.0.0.1:39459 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:50 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=report.txt
+2026/12/07 15:40:50 event node=node-b source=peer kind=peer.file.added id=node-a-1 origin=node-a name=report.txt
+2026/12/07 15:40:50 node=node-a storage: no -data-dir given, using ephemeral /tmp/cw2-node-a-2627193600
+2026/12/07 15:40:50 node=node-a http=127.0.0.1:40977 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:50 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=x.txt
+2026/12/07 15:40:51 event forward node=node-a peer=127.0.0.1:44371 id=node-a-1 outcome=dropped attempts=3 reason="tcp dial: dial tcp 127.0.0.1:44371: connect: connection refused"
+2026/12/07 15:40:51 node=node-a http=127.0.0.1:41647 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:51 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=good.txt
+2026/12/07 15:40:51 node=node-a http=127.0.0.1:34087 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:51 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=doc.txt
+2026/12/07 15:40:51 node=node-a storage: no -data-dir given, using ephemeral /tmp/cw2-node-a-1806662865
+2026/12/07 15:40:51 node=node-a storage: no -data-dir given, using ephemeral /tmp/cw2-node-a-2779756915
+2026/12/07 15:40:51 node=node-a http=127.0.0.1:46647 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:51 node=node-b storage: no -data-dir given, using ephemeral /tmp/cw2-node-b-2927819656
+2026/12/07 15:40:51 node=node-b http=127.0.0.1:43211 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:51 node=node-a storage: no -data-dir given, using ephemeral /tmp/cw2-node-a-1873939102
+2026/12/07 15:40:51 node=node-a http=127.0.0.1:45897 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:51 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=report.txt
+2026/12/07 15:40:51 event node=node-b source=peer kind=peer.file.added id=node-a-1 origin=node-a name=report.txt
+2026/12/07 15:40:51 node=node-a storage: no -data-dir given, using ephemeral /tmp/cw2-node-a-4026506315
+2026/12/07 15:40:51 node=node-a http=127.0.0.1:43657 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:51 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=x.txt
+2026/12/07 15:40:52 event forward node=node-a peer=127.0.0.1:42559 id=node-a-1 outcome=dropped attempts=3 reason="tcp dial: dial tcp 127.0.0.1:42559: connect: connection refused"
+2026/12/07 15:40:52 node=node-a http=127.0.0.1:45271 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:52 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=good.txt
+--- FAIL: TestStorageRoutePublishesOnlyAfterCommit (1.06s)
+    events_integration_test.go:53: node node-a stopped with HTTP shutdown: context deadline exceeded
+2026/12/07 15:40:53 node=node-a http=127.0.0.1:36727 ready (loopback teaching service; no authentication)
+2026/12/07 15:40:53 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=doc.txt
+FAIL
+FAIL	example.edu/6cc545/cw1/internal/app	5.012s
+ok  	example.edu/6cc545/cw1/internal/config	1.038s
+ok  	example.edu/6cc545/cw1/internal/events	1.665s
+ok  	example.edu/6cc545/cw1/internal/httpapi	1.101s
+ok  	example.edu/6cc545/cw1/internal/ipc	2.430s
+ok  	example.edu/6cc545/cw1/internal/model	1.037s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.162s
+ok  	example.edu/6cc545/cw1/internal/state	1.046s
+ok  	example.edu/6cc545/cw1/internal/storage	4.106s
+FAIL
+[exit 0]
+
+$ go test -race -count=3 -tags acceptance ./...     (supplied acceptance tests)
+ok  	example.edu/6cc545/cw1/examples/firstfunction	1.018s
+ok  	example.edu/6cc545/cw1/internal/app	2.947s
+ok  	example.edu/6cc545/cw1/internal/config	1.046s
+ok  	example.edu/6cc545/cw1/internal/events	1.722s
+ok  	example.edu/6cc545/cw1/internal/httpapi	1.130s
+ok  	example.edu/6cc545/cw1/internal/ipc	2.449s
+ok  	example.edu/6cc545/cw1/internal/model	1.041s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.185s
+ok  	example.edu/6cc545/cw1/internal/state	1.078s
+ok  	example.edu/6cc545/cw1/internal/storage	3.816s
+[exit 0]
+
+$ go test -race -count=20 -run 'Slow|Concurrent|Close|Cancel|Fan|Reader|Writer|Visib|Atomic|Race|Overlap' ./internal/storage ./internal/app        (concurrency tests repeated 20 times)
+ok  	example.edu/6cc545/cw1/internal/storage	14.513s
+ok  	example.edu/6cc545/cw1/internal/app	1.151s
+[exit 0]
+
+$ go test -race -count=1 -v -run 'Slow|Concurrent|Close|Cancel|Fan|Reader|Writer|Visib|Atomic|Race|Overlap' ./internal/storage ./internal/app      (names of the tests that ran)
+--- PASS: TestConcurrentReadersAndWritersSeeCompleteVersions (0.42s)
+--- PASS: TestCancellationDoesNotHoldLock (0.00s)
+ok  	example.edu/6cc545/cw1/internal/storage	1.445s
+--- PASS: TestWeek01_CancelledLifecycle (0.00s)
+ok  	example.edu/6cc545/cw1/internal/app	1.038s
+[exit 0]
+
+
+## Confirmation: the failure above is the Week 8 test-harness flake, not a data race
+
+No 'WARNING: DATA RACE' was reported. The failing test's node reported
+'HTTP shutdown: context deadline exceeded': net/http Shutdown waits up to 5 s for
+an idle keep-alive connection held by the TEST client (Go issue 22682), longer than
+the test node's 1 s timeout. Week 8 found and fixed this in the test helper
+(implementation log, entry 4, commit bbd3930). Below: the same week07 export with only
+that test-helper hunk applied; no product code changed.
+
+$ git apply <bbd3930: source/internal/app/events_integration_test.go>
+applied
+
+$ diff of the change:
+@@ -46,6 +46,12 @@ func startNode(t *testing.T, c config.Config) (stop func()) {
+ 		time.Sleep(20 * time.Millisecond)
+ 	}
+ 	return func() {
++		// The shared client transport may hold a speculatively dialled
++		// connection on which no request was ever sent. net/http's Shutdown
++		// counts such StateNew connections as active for 5s (Go issue 22682),
++		// which exceeds a 1s test Timeout. Closing them client-side is what a
++		// well-behaved client does at the end of a session.
++		http.DefaultClient.CloseIdleConnections()
+ 		cancel()
+ 		select {
+ 		case err := <-done:
+
+$ go test -race -count=10 ./internal/app
+ok  	example.edu/6cc545/cw1/internal/app	6.228s
+

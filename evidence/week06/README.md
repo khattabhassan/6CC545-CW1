@@ -39,6 +39,7 @@ consumers are unaffected (`TestEventForwardToStoppedPeerIsBoundedDrop`).
 |---|---|---|---|
 | `01-tests.txt` | 6.2-6.4, 6.6, 6.7 (CW2-AT1) | `go test ./internal/events -v`; `go test -tags acceptance ./internal/events -v`; `go test -run Event ./internal/app -v` | **Pass**: all supplied contract tests and my own tests, 0 FAIL |
 | `02-race-windows.txt` | 6.6 race run | `go test -race -tags acceptance ./internal/events` | **Blocked**: `cgo: C compiler "gcc" not found`. This is a toolchain error, not a race pass and not a race report. The race run is repeated in the Linux Docker `test`/`acceptance` targets from Week 8. |
+| `05-race-linux.txt` | 6.6 race run (added after the checkpoint) | `go test -race` at tag `week06` in the Linux Go image (whole module, acceptance tag, concurrency tests x20) | **No data race reported.** `internal/events` passes every run. One `internal/app` test failed with "HTTP shutdown: context deadline exceeded": the test-harness flake found and fixed in Week 8 (implementation log, entry 4). With only that one-line test-helper fix applied to the `week06` export, `go test -race -count=10 ./internal/app` passes. |
 | `03-regression.txt` | CW1 regression (RT0) | `go build ./...`, `go vet ./...`, `go test ./...` | **Pass**: every package ok |
 | `04-live-two-nodes.txt`, `04-node-*.log` | 6.5, 6.7 live | two `node.exe` processes, `POST /v1/files` on A | **Pass**: A `counter_consumer_total=1`, A logger line, `forward_sent=1`; B `inbound_accepted=1`, B log `source=peer ... id=node-a-1 origin=node-a`, B `forward_sent=0` (no rebroadcast); duplicate gives 409 with no new event |
 
@@ -68,7 +69,9 @@ Details are in `source/docs/api-and-protocols.md`.
 
 It establishes that fan-out, bounded overflow, cancellation and closure safety
 hold in the executed tests, and that the running node's HTTP handler is wired to
-the bus and to a second process. It does **not** establish race freedom (the
-race detector did not run here), durability, or delivery under every failure.
+the bus and to a second process. It does **not** establish race freedom: the
+race detector could not run at the checkpoint; the later Linux run
+(`05-race-linux.txt`) found no data race in the executed paths, which is still not proof. Nor does it
+establish durability, or delivery under every failure.
 The live run on Windows ended by killing the processes; clean shutdown is shown
 by the tests.

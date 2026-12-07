@@ -396,3 +396,51 @@ node-a stopped in 1.38 s with exit code 0.
 Remaining limitation: `/v1/events` reports bus totals, not per-subscriber
 drop counts; the slow subscriber's share follows from the counter total minus
 what it received and what is still queued.
+
+## Entry 8: Closing the remaining evidence gaps
+
+Date: 2026-12-07. Week and task: final acceptance, after a self-review against
+the module briefing.
+
+Starting commit: `0459cb0`. Resulting commits: from `8b457a3` onward.
+
+Goal: two gaps remained. The Week 6 and Week 7 race runs were blocked on the
+Windows host and never repeated for those tags. Peer-protocol attacks (replay,
+impersonation, rogue certificates) were shown only by integration tests, not
+against the running deployment.
+
+Files changed: `cmd/peercheck` (new evidence tool),
+`scripts/evidence/peer-attacks.sh`, `race-linux-tag.sh`,
+`race-linux-harnessfix.sh`; evidence READMEs for Weeks 6, 7 and 10;
+`ACCEPTANCE.md`, `RUNBOOK.md`.
+
+Decision and reason: `peercheck` runs in a container on the private bridge,
+because port 9444 is deliberately not published. It uses a copy of node-a's
+genuine credentials, standing for a stolen peer certificate, and sends only
+requests that must be refused, so the evidence run cannot change the
+cluster's membership or files. It checks the server's identity too.
+
+Problem encountered (1): in the first run the "rogue CA" case was refused,
+but for the wrong reason. Go's TLS client sends no certificate when none
+matches the CA names in the server's request, so the server only saw "no
+certificate". Change made: the tool now always presents its certificate
+(`GetClientCertificate`), and the server rejects it with "unknown certificate
+authority".
+
+Problem encountered (2): the Linux `-race` run at tags `week06` and `week07`
+reported no data race, but `internal/app` failed with "HTTP shutdown: context
+deadline exceeded". This is the test-harness flake found and fixed in Week 8
+(entry 4), which was already present in those tags. To show that it is
+nothing else, the same exports were rerun with only the one-line test-helper
+change from `bbd3930` applied. `go test -race -count=10 ./internal/app`
+passed for both. The tags themselves are not changed.
+
+Tests and results:
+* `evidence/final/live-security/07-peer-attacks.txt`: 9 of 9 attacks refused
+  on node-b and on node-c. The real node-a stayed a live member.
+* `evidence/week06/05-race-linux.txt` and `evidence/week07/05-race-linux.txt`.
+
+Remaining limitation: the equal-version tie-break between two writers is still
+shown by integration tests rather than live, because forcing two exactly
+simultaneous first writes on a running cluster needs a network partition
+that the lab does not provide.
