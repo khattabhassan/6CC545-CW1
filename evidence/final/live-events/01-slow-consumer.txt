@@ -1,0 +1,156 @@
+commit: 6524f01d1d8ef8d532442a2f15e229a80a21f058
+date:   2026-12-07T14:40:39Z (UTC)
+cwd:    submission root
+
+# Start the secure deployment with the demo subscriber on node-a only
+$ DEMO_SLOW_CONSUMER=2s docker compose -f compose.secure.yaml up --build -d
+ Container cw2-secure-node-b-1 Starting 
+ Container cw2-secure-node-c-1 Started 
+ Container cw2-secure-node-a-1 Started 
+ Container cw2-secure-node-b-1 Started 
+
+SERVICE   STATE     STATUS
+node-a    running   Up 7 seconds (healthy)
+node-b    running   Up 6 seconds (healthy)
+node-c    running   Up 7 seconds (healthy)
+
+# node-a startup line for the demo subscriber; node-b has none:
+node-a-1  | 2026/12/07 14:41:00 event demo node=node-a slow_consumer=on delay=2s queue=64
+
+# Before the burst: node-a has 4 subscribers (counter, log, peer notices, sync)
+# plus the slow one = 5; node-b has the usual 4.
+$ curl -H 'Authorization: Bearer <reader>' https://localhost:8441/v1/events   (node-a)
+{
+  "node_id": "node-a",
+  "bus": {
+    "subscribers": 7,
+    "published": 0,
+    "delivered": 0,
+    "dropped": 0,
+    "closed": false
+  },
+  "counter_consumer_total": 0,
+  "forward_sent": 0,
+  "forward_dropped": 0,
+  "inbound_accepted": 0,
+  "inbound_duplicates_ignored": 0,
+  "policy": "bounded queue 64 per subscriber, drop-newest, in-memory at-most-once",
+  "slow_consumer": {
+    "delay": "2s",
+    "received": 0
+  }
+}
+
+$ curl -H 'Authorization: Bearer <reader>' https://localhost:8442/v1/events   (node-b)
+{
+  "node_id": "node-b",
+  "bus": {
+    "subscribers": 6,
+    "published": 0,
+    "delivered": 0,
+    "dropped": 0,
+    "closed": false
+  },
+  "counter_consumer_total": 0,
+  "forward_sent": 0,
+  "forward_dropped": 0,
+  "inbound_accepted": 0,
+  "inbound_duplicates_ignored": 0,
+  "policy": "bounded queue 64 per subscriber, drop-newest, in-memory at-most-once"
+}
+
+# Burst: 120 uploads to node-a, one after another (each a new file).
+# Per upload: HTTP status and the publish result returned by the API.
+upload 1: HTTP 201 in 0.040899s  {"delivered": 5, "dropped": 0, "id": "node-a-1", "kind": "file.added"}
+upload 2: HTTP 201 in 0.061696s  {"delivered": 5, "dropped": 0, "id": "node-a-2", "kind": "file.added"}
+upload 3: HTTP 201 in 0.076509s  {"delivered": 5, "dropped": 0, "id": "node-a-3", "kind": "file.added"}
+  ...
+upload 118: HTTP 201 in 0.049358s  {"delivered": 4, "dropped": 1, "id": "node-a-118", "kind": "file.added"}
+upload 119: HTTP 201 in 0.038701s  {"delivered": 4, "dropped": 1, "id": "node-a-119", "kind": "file.added"}
+upload 120: HTTP 201 in 0.069312s  {"delivered": 4, "dropped": 1, "id": "node-a-120", "kind": "file.added"}
+
+uploads answered 201: 120 of 120; slowest upload: 0.088015s (publication did not wait for the slow subscriber)
+
+# After the burst.
+#   counter_consumer_total = 120: the fast subscriber got every event.
+#   slow_consumer.received: only one event per 2s was taken.
+#   bus.dropped: events dropped for the slow subscriber alone (queue full, newest dropped).
+#   forward_sent: every notification still went to both peers.
+$ curl -H 'Authorization: Bearer <reader>' https://localhost:8441/v1/events   (node-a)
+{
+  "node_id": "node-a",
+  "bus": {
+    "subscribers": 7,
+    "published": 120,
+    "delivered": 566,
+    "dropped": 34,
+    "closed": false
+  },
+  "counter_consumer_total": 120,
+  "forward_sent": 240,
+  "forward_dropped": 0,
+  "inbound_accepted": 0,
+  "inbound_duplicates_ignored": 0,
+  "policy": "bounded queue 64 per subscriber, drop-newest, in-memory at-most-once",
+  "slow_consumer": {
+    "delay": "2s",
+    "received": 24
+  }
+}
+
+# The peers still received every notification (inbound_accepted):
+$ curl -H 'Authorization: Bearer <reader>' https://localhost:8442/v1/events   (node-b)
+{
+  "node_id": "node-b",
+  "bus": {
+    "subscribers": 6,
+    "published": 240,
+    "delivered": 240,
+    "dropped": 0,
+    "closed": false
+  },
+  "counter_consumer_total": 0,
+  "forward_sent": 0,
+  "forward_dropped": 0,
+  "inbound_accepted": 120,
+  "inbound_duplicates_ignored": 0,
+  "policy": "bounded queue 64 per subscriber, drop-newest, in-memory at-most-once"
+}
+
+$ curl -H 'Authorization: Bearer <reader>' https://localhost:8443/v1/events   (node-c)
+{
+  "node_id": "node-c",
+  "bus": {
+    "subscribers": 6,
+    "published": 240,
+    "delivered": 240,
+    "dropped": 0,
+    "closed": false
+  },
+  "counter_consumer_total": 0,
+  "forward_sent": 0,
+  "forward_dropped": 0,
+  "inbound_accepted": 120,
+  "inbound_duplicates_ignored": 0,
+  "policy": "bounded queue 64 per subscriber, drop-newest, in-memory at-most-once"
+}
+
+# node-a log lines that report drops (first 5):
+node-a-1  | 2026/12/07 14:41:41 event publish node=node-a id=node-a-80 delivered=4 dropped=1
+node-a-1  | 2026/12/07 14:41:42 event publish node=node-a id=node-a-81 delivered=4 dropped=1
+node-a-1  | 2026/12/07 14:41:42 event publish node=node-a id=node-a-82 delivered=4 dropped=1
+node-a-1  | 2026/12/07 14:41:43 event publish node=node-a id=node-a-84 delivered=4 dropped=1
+node-a-1  | 2026/12/07 14:41:43 event publish node=node-a id=node-a-85 delivered=4 dropped=1
+
+# Shutdown is still bounded while the slow subscriber is mid-wait (bound: 10 s grace):
+$ docker compose -f compose.secure.yaml stop node-a
+ Container cw2-secure-node-a-1 Stopped 
+stop took 1.02 s
+$ docker inspect -f '{{.State.ExitCode}}' cw2-secure-node-a-1
+0
+node-a-1  | 2026/12/07 14:41:55 event node=node-a source=local kind=file.added id=node-a-119 origin=node-a name=slow-119.txt
+node-a-1  | 2026/12/07 14:41:56 event publish node=node-a id=node-a-120 delivered=4 dropped=1
+node-a-1  | 2026/12/07 14:41:56 event node=node-a source=local kind=file.added id=node-a-120 origin=node-a name=slow-120.txt
+
+$ docker compose -f compose.secure.yaml down -v
+ Network cw2-secure_peers Removed 
