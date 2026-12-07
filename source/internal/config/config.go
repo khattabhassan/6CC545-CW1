@@ -53,7 +53,26 @@ type Config struct {
 	HTTPAdvertise string   // URL other nodes and clients use, e.g. http://node-a:8080
 	GRPCAdvertise string   // host:port other nodes dial, e.g. node-a:9090
 	PeerSeeds     []string // initial candidate peer gRPC endpoints, e.g. node-b:9090
+	// Week 9: security. With SecurityMode "required" every listener that
+	// carries application data uses TLS; there is no plaintext fallback.
+	SecurityMode      string
+	TLSCertFile       string
+	TLSKeyFile        string
+	CAFile            string
+	JWTKeyFile        string
+	JWTIssuer         string
+	JWTAudience       string
+	PeerHTTP          string // private mTLS listener for peers, e.g. 0.0.0.0:9444
+	PeerHTTPAdvertise string // e.g. https://node-a:9444
 }
+
+const (
+	SecurityOff      = "off"
+	SecurityRequired = "required"
+)
+
+// Secure reports whether Week 9 transport security and tokens are enforced.
+func (c Config) Secure() bool { return c.SecurityMode == SecurityRequired }
 
 // DefaultMaxFileBytes bounds one stored file (8 MiB).
 const DefaultMaxFileBytes = 8 << 20
@@ -64,6 +83,9 @@ var envNames = map[string]string{
 	"timeout": "NODE_TIMEOUT", "event-peers": "EVENT_PEERS", "data-dir": "DATA_DIR",
 	"max-file-bytes": "MAX_FILE_BYTES", "import-dir": "IMPORT_DIR", "mode": "NODE_MODE",
 	"http-advertise": "HTTP_ADVERTISE", "grpc-advertise": "GRPC_ADVERTISE", "peer-seeds": "PEER_SEEDS",
+	"security-mode": "SECURITY_MODE", "tls-cert": "TLS_CERT_FILE", "tls-key": "TLS_KEY_FILE", "ca": "CA_FILE",
+	"jwt-key": "JWT_KEY_FILE", "jwt-issuer": "JWT_ISSUER", "jwt-audience": "JWT_AUDIENCE",
+	"peer-http": "PEER_HTTP_ADDR", "peer-http-advertise": "PEER_HTTP_ADVERTISE",
 }
 
 // Parse reads flags and the process environment.
@@ -91,6 +113,15 @@ func ParseEnv(args []string, out io.Writer, lookup func(string) (string, bool)) 
 	f.StringVar(&c.HTTPAdvertise, "http-advertise", "", "Week 8: advertised HTTP URL, e.g. http://node-a:8080 [HTTP_ADVERTISE]")
 	f.StringVar(&c.GRPCAdvertise, "grpc-advertise", "", "Week 8: advertised gRPC host:port, e.g. node-a:9090 [GRPC_ADVERTISE]")
 	seeds := f.String("peer-seeds", "", "Week 8: comma-separated candidate peer endpoints [PEER_SEEDS]")
+	f.StringVar(&c.SecurityMode, "security-mode", SecurityOff, "Week 9: off (CW1 plaintext lab) or required [SECURITY_MODE]")
+	f.StringVar(&c.TLSCertFile, "tls-cert", "", "Week 9: this node's certificate (PEM) [TLS_CERT_FILE]")
+	f.StringVar(&c.TLSKeyFile, "tls-key", "", "Week 9: this node's private key (PEM) [TLS_KEY_FILE]")
+	f.StringVar(&c.CAFile, "ca", "", "Week 9: trusted lab CA bundle (PEM) [CA_FILE]")
+	f.StringVar(&c.JWTKeyFile, "jwt-key", "", "Week 9: HS256 verification key file, at least 32 bytes [JWT_KEY_FILE]")
+	f.StringVar(&c.JWTIssuer, "jwt-issuer", "cw2-lab", "Week 9: required token issuer [JWT_ISSUER]")
+	f.StringVar(&c.JWTAudience, "jwt-audience", "cw2-api", "Week 9: required token audience [JWT_AUDIENCE]")
+	f.StringVar(&c.PeerHTTP, "peer-http", "", "Week 9: private mTLS peer listener; empty disables [PEER_HTTP_ADDR]")
+	f.StringVar(&c.PeerHTTPAdvertise, "peer-http-advertise", "", "Week 9: advertised peer URL, e.g. https://node-a:9444 [PEER_HTTP_ADVERTISE]")
 	if err := f.Parse(args); err != nil {
 		return c, err
 	}
@@ -223,6 +254,9 @@ func (c Config) Validate() error {
 			return fmt.Errorf("invalid peer seed %q: %v", s, err)
 		}
 	}
+	if err := c.validateSecurity(listenOK, listenHint); err != nil {
+		return err
+	}
 	if mode == ModeContainer {
 		if c.DataDir == "" {
 			return fmt.Errorf("container mode requires DATA_DIR (a volume owned by this node)")
@@ -230,6 +264,58 @@ func (c Config) Validate() error {
 		if c.GRPC != "" && c.GRPCAdvertise == "" {
 			return fmt.Errorf("container mode with gRPC requires GRPC_ADVERTISE (listen address %s is not reachable by peers)", c.GRPC)
 		}
+	}
+	return nil
+}
+
+// validateSecurity fails closed: "required" with any missing setting, or with
+// a plaintext transport still enabled, stops startup. File contents are
+// checked when the node loads them (app.loadSecurity), before any listener.
+func (c Config) validateSecurity(listenOK func(string) bool, listenHint string) error {
+	switch c.SecurityMode {
+	case "", SecurityOff:
+		if c.PeerHTTP != "" || c.PeerHTTPAdvertise != "" {
+			return fmt.Errorf("peer-http needs SECURITY_MODE=required: the peer listener exists only with mutual TLS")
+		}
+		return nil
+	case SecurityRequired:
+	default:
+		return fmt.Errorf("invalid security-mode %q: use %s or %s", c.SecurityMode, SecurityOff, SecurityRequired)
+	}
+	missing := []string{}
+	for _, f := range []struct{ env, v string }{
+		{"TLS_CERT_FILE", c.TLSCertFile}, {"TLS_KEY_FILE", c.TLSKeyFile}, {"CA_FILE", c.CAFile},
+		{"JWT_KEY_FILE", c.JWTKeyFile}, {"JWT_ISSUER", c.JWTIssuer}, {"JWT_AUDIENCE", c.JWTAudience},
+	} {
+		if strings.TrimSpace(f.v) == "" {
+			missing = append(missing, f.env)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("SECURITY_MODE=required but %s not set", strings.Join(missing, ", "))
+	}
+	// The CW1 TCP/UDP transports are plaintext and unauthenticated. They are
+	// regression-only (SECURITY_MODE=off); in secure mode events travel over
+	// the mTLS peer listener instead.
+	if c.TCP != "" || c.UDP != "" {
+		return fmt.Errorf("SECURITY_MODE=required forbids the plaintext TCP/UDP transports (unset TCP_ADDR/UDP_ADDR)")
+	}
+	if len(c.EventPeers) > 0 && c.PeerHTTP == "" {
+		return fmt.Errorf("event peers in secure mode are delivered over PEER_HTTP_ADDR, which is not set")
+	}
+	if c.PeerHTTP != "" && !listenOK(c.PeerHTTP) {
+		return fmt.Errorf("invalid peer-http address %q: need %s", c.PeerHTTP, listenHint)
+	}
+	for _, u := range []struct{ name, v string }{{"http-advertise", c.HTTPAdvertise}, {"peer-http-advertise", c.PeerHTTPAdvertise}} {
+		if u.v == "" {
+			continue
+		}
+		if err := validAdvertiseURL(u.v); err != nil || !strings.HasPrefix(u.v, "https://") {
+			return fmt.Errorf("invalid %s %q: secure mode needs https://host:port", u.name, u.v)
+		}
+	}
+	if c.mode() == ModeContainer && c.PeerHTTP != "" && c.PeerHTTPAdvertise == "" {
+		return fmt.Errorf("container mode with PEER_HTTP_ADDR requires PEER_HTTP_ADVERTISE")
 	}
 	return nil
 }

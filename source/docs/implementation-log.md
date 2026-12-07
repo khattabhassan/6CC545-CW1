@@ -209,3 +209,61 @@ The failing run is in `evidence/week08/before-fix/04-*.txt`. A secondary bug
 followed: the failed call was not bounded by `NODE_TIMEOUT` (2 s) but by the
 HTTP write timeout. Closing the channel also waited about 2 s for the stuck
 resolver.
+
+## Entry 5: Week 9, secure transport, tokens and identity
+
+Date: 2026-12-07. Week and task: Week 9, tasks 9.1-9.9.
+
+Starting commit: tag `week08`. Resulting commit: see `evidence/week09/README.md`.
+
+Goal: no plaintext path to data in the secure deployment. Clients are
+authorised by JWT role. Peers are authenticated by mutual TLS, and their
+certificate identity is bound to what they claim.
+
+Files changed:
+* `internal/security` (TLS, JWT and identity; contract tests pass).
+* `cmd/devcert`, `cmd/devtoken` (supplied).
+* `internal/config/config.go` (nine settings, fail-closed validation).
+* `internal/app/secure.go`: `loadSecurity` (own-identity check),
+  `protectAPI`, `requirePeer`, `peerMux`, events over HTTPS.
+* `internal/app/app.go` (HTTPS listener and policy).
+* `internal/app/stage.go` (gRPC `grpc.Creds` + interceptor, peer listener,
+  https seeds).
+* `internal/rpcfiles/{client,identity,service}.go`: `FetchSecure`,
+  `RequirePeerIdentity`, `BindRequester`.
+* `internal/httpapi/remote.go`: injectable fetch.
+* `compose.secure.yaml`, `docs/threat-model.md`, plus the docs above.
+* `go.mod`: `github.com/golang-jwt/jwt/v5 v5.3.1`, then `go mod tidy` and
+  `go mod verify`.
+
+Decisions and reasons:
+* Unknown API routes are protected too: `protectAPI` wraps the whole mux, and
+  only `/healthz` is exempt. A route added later cannot be public by accident.
+* Hostname verification alone does not identify a peer. `devcert` puts
+  `localhost` in every certificate, so after the handshake the client also
+  compares the server's URI identity with the peer it meant to call. A
+  registry entry pointing at the wrong node is rejected (tested with
+  `node-x`).
+* In secure mode the plaintext CW1 TCP/UDP transports are refused at
+  configuration time, not merely left unused. Week 6 notifications move to
+  `POST /v1/peer/events` on the mTLS listener. The event origin must equal
+  the sender's certificate identity, so a node cannot inject another node's
+  events.
+* A node verifies its own certificate at startup: it must chain to `CA_FILE`
+  and carry identity `NODE_ID`. A wrongly mounted certificate is a startup
+  error, not a stream of handshake failures later.
+
+Problems encountered:
+* Windows `curl` (Schannel) refused the lab certificate with "revocation
+  status is unknown". The lab CA has no CRL or OCSP. The evidence uses
+  `--ssl-no-revoke`, which skips only the revocation lookup; chain and
+  hostname verification against `--cacert` remain. This is listed as residual
+  risk R2. I did not use `-k`.
+
+Tests: `TestSecureStartupFailsClosed`, `TestSecureAPIRolesAndTLS`,
+`TestSecureTwoNodesEventsAndRemoteFiles`, `TestPeerListenerRequiresMutualTLS`,
+`TestSecureGRPCBindsRequesterToCertificate`, `TestSecurityModeFailsClosed`.
+They also pass under `-race` in the Linux image.
+
+Remaining limitations: see `docs/threat-model.md` R1-R6. The most important
+one is that HS256 shares one key with every verifier.

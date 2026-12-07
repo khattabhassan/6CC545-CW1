@@ -14,6 +14,10 @@ type Service struct {
 	pb.UnimplementedFileServiceServer
 	NodeID  string
 	Catalog Catalog
+	// BindRequester (Week 9, secure mode): requester_id must equal the
+	// certificate identity installed by RequirePeerIdentity. A body string is
+	// never trusted as identity.
+	BindRequester bool
 }
 
 // ListFiles returns this node's catalogue metadata. No filesystem access, no file contents.
@@ -23,6 +27,15 @@ func (s *Service) ListFiles(ctx context.Context, r *pb.ListFilesRequest) (*pb.Li
 	}
 	if r == nil || !config.ValidID(r.GetRequesterId()) {
 		return nil, status.Error(codes.InvalidArgument, "requester_id must be a valid node ID")
+	}
+	if s.BindRequester {
+		id, ok := PeerIDFromContext(ctx)
+		if !ok {
+			return nil, status.Error(codes.Unauthenticated, "no verified peer identity")
+		}
+		if id != r.GetRequesterId() {
+			return nil, status.Errorf(codes.PermissionDenied, "requester_id %q does not match certificate identity %q", r.GetRequesterId(), id)
+		}
 	}
 	if s.Catalog == nil {
 		return nil, status.Error(codes.Internal, "catalogue not configured")

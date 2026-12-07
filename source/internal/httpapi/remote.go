@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
+	pb "example.edu/6cc545/cw1/api/files/v1"
 	"example.edu/6cc545/cw1/internal/config"
 	"example.edu/6cc545/cw1/internal/model"
 	"example.edu/6cc545/cw1/internal/rpcfiles"
@@ -26,6 +28,8 @@ func mapRPCError(err error) (int, string) {
 		return http.StatusServiceUnavailable, "peer_unavailable"
 	case codes.DeadlineExceeded:
 		return http.StatusGatewayTimeout, "peer_timeout"
+	case codes.Unauthenticated, codes.PermissionDenied:
+		return http.StatusBadGateway, "peer_identity_rejected"
 	case codes.Canceled:
 		return http.StatusServiceUnavailable, "request_cancelled"
 	default:
@@ -33,7 +37,17 @@ func mapRPCError(err error) (int, string) {
 	}
 }
 
+// FetchFunc performs the peer metadata RPC. The plaintext CW1 version is
+// rpcfiles.Fetch; secure mode supplies an mTLS fetch bound to peer.ID.
+type FetchFunc func(ctx context.Context, peer model.Peer, requester string, timeout time.Duration) (*pb.ListFilesResponse, error)
+
 func RemoteFiles(reg *state.Registry, nodeID string, timeout time.Duration) http.HandlerFunc {
+	return RemoteFilesWith(reg, nodeID, timeout, func(ctx context.Context, p model.Peer, requester string, t time.Duration) (*pb.ListFilesResponse, error) {
+		return rpcfiles.Fetch(ctx, p.GRPCAddress, requester, t)
+	})
+}
+
+func RemoteFilesWith(reg *state.Registry, nodeID string, timeout time.Duration, fetch FetchFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			w.Header().Set("Allow", http.MethodGet)
@@ -55,7 +69,7 @@ func RemoteFiles(reg *state.Registry, nodeID string, timeout time.Duration) http
 			return
 		}
 		// r.Context(): if the HTTP client goes away, the RPC is cancelled too.
-		resp, err := rpcfiles.Fetch(r.Context(), peer.GRPCAddress, nodeID, timeout)
+		resp, err := fetch(r.Context(), peer, nodeID, timeout)
 		if err != nil {
 			code, label := mapRPCError(err)
 			ErrorJSON(w, code, label)

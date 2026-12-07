@@ -22,6 +22,33 @@ half-configured.
 | `-timeout` | `NODE_TIMEOUT` | `2s` | Per network operation, 0 < t <= 30s. Also the HTTP and gRPC shutdown bound. |
 | `-seed` | none | | Rejected since Week 7 (metadata without content). |
 
+### Week 9 security settings
+
+| Flag | Environment | Default | Format and rule |
+|---|---|---|---|
+| `-security-mode` | `SECURITY_MODE` | `off` | `off` (CW1 plaintext lab, regression only) or `required`. |
+| `-tls-cert` / `-tls-key` | `TLS_CERT_FILE` / `TLS_KEY_FILE` | empty | This node's PEM certificate and key. The URI SAN `spiffe://cw2.local/<id>` must equal `NODE_ID`, or startup fails. |
+| `-ca` | `CA_FILE` | empty | Lab CA bundle. Trusted for peer certificates and for verifying this node's own certificate. |
+| `-jwt-key` | `JWT_KEY_FILE` | empty | HS256 key file of 32 to 4096 bytes. |
+| `-jwt-issuer` / `-jwt-audience` | `JWT_ISSUER` / `JWT_AUDIENCE` | `cw2-lab` / `cw2-api` | Exact required `iss` / `aud`. |
+| `-peer-http` | `PEER_HTTP_ADDR` | empty (off) | Private mutual-TLS peer listener (e.g. `0.0.0.0:9444`). Allowed only with `required`. |
+| `-peer-http-advertise` | `PEER_HTTP_ADVERTISE` | empty | `https://node-a:9444`. Required in container mode when the peer listener is on. |
+
+With `SECURITY_MODE=required`, the following stop the process **before any
+listener opens**:
+* any of the files missing, unreadable or malformed;
+* a key that does not match its certificate;
+* a JWT key shorter than 32 bytes;
+* a certificate identity different from `NODE_ID`, or one that does not chain
+  to `CA_FILE`;
+* `TCP_ADDR`/`UDP_ADDR` set (plaintext CW1 transports);
+* an `http://` advertise URL.
+
+In secure mode `EVENT_PEERS` lists peer listeners (`node-b:9444`), and
+notifications travel over mutual TLS. `PEER_SEEDS` may be `https://node-b:9444`:
+the peer's gRPC endpoint is then the same service name with this node's gRPC
+port.
+
 ## Modes
 
 * **local** (default): the CW1 policy is unchanged. Every listen and peer address

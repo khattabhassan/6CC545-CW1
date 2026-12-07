@@ -29,12 +29,24 @@ func freeAddr(t *testing.T) string {
 // startNode runs app.Run in the background and waits until /healthz answers.
 func startNode(t *testing.T, c config.Config) (stop func()) {
 	t.Helper()
+	return startNodeVia(t, c, http.DefaultClient, "http://"+c.HTTP+"/healthz")
+}
+
+// startNodeVia starts Run and polls healthURL with client until it answers.
+func startNodeVia(t *testing.T, c config.Config, client *http.Client, healthURL string) (stop func()) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- Run(ctx, c) }()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		r, err := http.Get("http://" + c.HTTP + "/healthz")
+		select {
+		case err := <-done:
+			cancel()
+			t.Fatalf("node %s exited during startup: %v", c.ID, err)
+		default:
+		}
+		r, err := client.Get(healthURL)
 		if err == nil {
 			r.Body.Close()
 			break
@@ -52,6 +64,7 @@ func startNode(t *testing.T, c config.Config) (stop func()) {
 		// which exceeds a 1s test Timeout. Closing them client-side is what a
 		// well-behaved client does at the end of a session.
 		http.DefaultClient.CloseIdleConnections()
+		client.CloseIdleConnections()
 		cancel()
 		select {
 		case err := <-done:

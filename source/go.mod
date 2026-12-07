@@ -4,6 +4,8 @@ go 1.23.0
 
 require google.golang.org/grpc v1.75.1
 
+require github.com/golang-jwt/jwt/v5 v5.3.1
+
 require (
 	golang.org/x/net v0.41.0 // indirect
 	golang.org/x/sys v0.33.0 // indirect

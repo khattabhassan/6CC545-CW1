@@ -173,3 +173,49 @@ directory). Rename is not proof of power-loss durability on every filesystem.
 Atomic visibility is designed for Linux (the Docker deployment), where rename
 within one directory is atomic. On Windows Go uses `MoveFileEx` with replace,
 and the concurrent tests also pass there.
+
+
+## Week 9: secure transport and authorisation
+
+Trust matrix, threats and residual risks: [threat-model.md](threat-model.md).
+
+### Client HTTPS API (`HTTP_ADDR`, 8443 in Compose)
+
+TLS 1.2+ with the node certificate. No client certificate is requested. Every
+route except `GET /healthz` requires `Authorization: Bearer <JWT>`:
+
+| Method | Required role | Failure |
+|---|---|---|
+| GET, HEAD | `reader` (or `writer`) | 401 + `WWW-Authenticate: Bearer realm="cw2-api"` for a missing, malformed, expired, not-yet-valid, wrong-issuer, wrong-audience, wrong-signature or non-HS256 token |
+| PUT, POST, any other | `writer` | 403 `{"error":"forbidden"}` for a valid reader token |
+
+Unknown paths go through the same policy, so they return 401 before 404. A
+token is never logged. Rejections log `auth reject method= path= status=
+reason=` with a category such as `expired` or `wrong audience`.
+
+`GET /v1/remote-files?peer_id=X` additionally maps peer identity failures to
+`502 {"error":"peer_identity_rejected"}`.
+
+### gRPC (`GRPC_ADDR`, 9443)
+
+`grpc.Creds` with `RequireAndVerifyClientCert` against the lab CA. The
+interceptor `rpcfiles.RequirePeerIdentity` returns `Unauthenticated` when there
+is no URI identity. `ListFiles` returns `PermissionDenied` unless
+`requester_id` equals that identity. The client (`rpcfiles.FetchSecure`):
+* presents its own certificate;
+* verifies the server chain and DNS name;
+* then requires that the server's URI identity and the reply's `node_id`
+  equal the expected peer ID.
+
+### Peer HTTPS (`PEER_HTTP_ADDR`, 9444; private bridge only)
+
+Mutual TLS is required: a handshake without a lab-CA client certificate fails.
+A trusted certificate without a node URI gets 401.
+
+| Route | Method | Contract |
+|---|---|---|
+| `/v1/peer/events` | POST | JSON `ipc.Message` (≤ 16 KiB, unknown fields rejected) carrying a `file.added` event. `node_id` and the event `origin` must equal the certificate identity (else 403). 202 on acceptance; deduplicated as in Week 6. |
+| `/v1/peer/files/{name}` | GET | Verified content from the node's store, with `Content-Length` and `X-Content-SHA256`. Read-only (405 otherwise). Used by Week 10 transfer. |
+
+The Week 6 TCP notification path is replaced by `POST /v1/peer/events` in
+secure mode. The CW1 TCP/UDP listeners cannot be enabled there.

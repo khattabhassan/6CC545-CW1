@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"crypto/tls"
+	"errors"
+	"fmt"
 	pb "example.edu/6cc545/cw1/api/files/v1"
 	"example.edu/6cc545/cw1/internal/config"
 	"example.edu/6cc545/cw1/internal/events"
@@ -12,6 +15,7 @@ import (
 	"example.edu/6cc545/cw1/internal/state"
 	"example.edu/6cc545/cw1/internal/storage"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"io"
 	"log"
 	"net"
@@ -133,14 +137,30 @@ func wireIPC(ctx context.Context, c config.Config, mux *http.ServeMux, hub *even
 }
 
 func CheckStage(c config.Config) error { return nil }
+// Wire loads the security material (Week 9) and wires the node.
 func Wire(ctx context.Context, c config.Config, mux *http.ServeMux) (func(), error) {
+	k, err := loadSecurity(c)
+	if err != nil {
+		return nil, err
+	}
+	return wire(ctx, c, mux, k)
+}
+
+func wire(ctx context.Context, c config.Config, mux *http.ServeMux, k *securityKit) (func(), error) {
 	// The ONE store and the ONE event bus of this node, created before any
 	// handler can use them.
 	store, storeCleanup, e := openStore(ctx, c)
 	if e != nil {
 		return nil, e
 	}
-	hub, e := newEventHub(ctx, c.ID, c.EventPeers, sendEventTCP(c.ID, c.Timeout))
+	// Events: plaintext CW1 TCP in the regression lab, mutual TLS in secure mode.
+	send := sendEventTCP(c.ID, c.Timeout)
+	var peerClient *http.Client
+	if k != nil {
+		peerClient = newPeerHTTPClient(k, c.Timeout)
+		send = sendEventHTTPS(c.ID, peerClient)
+	}
+	hub, e := newEventHub(ctx, c.ID, c.EventPeers, send)
 	if e != nil {
 		storeCleanup()
 		return nil, e
@@ -158,10 +178,30 @@ func Wire(ctx context.Context, c config.Config, mux *http.ServeMux) (func(), err
 		storeCleanup()
 		return nil, e
 	}
+	peerStop, e := servePeerHTTP(c, k, hub, store)
+	if e != nil {
+		ipcStop()
+		hub.Stop()
+		storeCleanup()
+		return nil, e
+	}
 	// Shutdown order: transports first (no new inbound events), then the bus,
-	// then storage cleanup (only removes an ephemeral directory).
-	stopIPC := func() { ipcStop(); hub.Stop(); storeCleanup() }
-	mux.HandleFunc("/v1/remote-files", httpapi.RemoteFiles(reg, c.ID, c.Timeout))
+	// then outbound peer connections, then storage cleanup (only removes an
+	// ephemeral directory).
+	stopIPC := func() {
+		ipcStop()
+		peerStop()
+		hub.Stop()
+		if peerClient != nil {
+			peerClient.CloseIdleConnections()
+		}
+		storeCleanup()
+	}
+	if k != nil {
+		mux.HandleFunc("/v1/remote-files", httpapi.RemoteFilesWith(reg, c.ID, c.Timeout, secureFetch(k)))
+	} else {
+		mux.HandleFunc("/v1/remote-files", httpapi.RemoteFiles(reg, c.ID, c.Timeout))
+	}
 	if c.GRPC == "" {
 		return stopIPC, nil
 	}
@@ -170,8 +210,14 @@ func Wire(ctx context.Context, c config.Config, mux *http.ServeMux) (func(), err
 		stopIPC()
 		return nil, e
 	}
-	s := grpc.NewServer(grpc.MaxRecvMsgSize(4096), grpc.MaxSendMsgSize(65536))
-	pb.RegisterFileServiceServer(s, &rpcfiles.Service{NodeID: c.ID, Catalog: storeCatalog{store}})
+	opts := []grpc.ServerOption{grpc.MaxRecvMsgSize(4096), grpc.MaxSendMsgSize(65536)}
+	if k != nil {
+		// Mutual TLS: no client certificate from the lab CA, no handshake.
+		// The interceptor then requires a node identity in that certificate.
+		opts = append(opts, grpc.Creds(credentials.NewTLS(k.peerServerTLS)), grpc.UnaryInterceptor(rpcfiles.RequirePeerIdentity))
+	}
+	s := grpc.NewServer(opts...)
+	pb.RegisterFileServiceServer(s, &rpcfiles.Service{NodeID: c.ID, Catalog: storeCatalog{store}, BindRequester: k != nil})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -194,6 +240,47 @@ func Wire(ctx context.Context, c config.Config, mux *http.ServeMux) (func(), err
 	}, nil
 }
 
+// servePeerHTTP starts the private mutual-TLS peer listener (secure mode
+// only). tls.NewListener with RequireAndVerifyClientCert refuses a handshake
+// without a trusted client certificate; requirePeer then demands a node
+// identity. The listener is never started without TLS.
+func servePeerHTTP(c config.Config, k *securityKit, hub *eventHub, store *storage.Store) (func(), error) {
+	if c.PeerHTTP == "" {
+		return func() {}, nil
+	}
+	if k == nil {
+		return nil, fmt.Errorf("peer listener requires SECURITY_MODE=required")
+	}
+	raw, err := net.Listen("tcp", c.PeerHTTP)
+	if err != nil {
+		return nil, err
+	}
+	srv := &http.Server{
+		Handler:           requirePeer(peerMux(c, hub, store)),
+		ReadHeaderTimeout: c.Timeout,
+		ReadTimeout:       2 * c.Timeout,
+		WriteTimeout:      2 * c.Timeout,
+		IdleTimeout:       30 * time.Second,
+		ErrorLog:          log.New(log.Writer(), "peer-https ", log.LstdFlags),
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if e := srv.Serve(tls.NewListener(raw, k.peerServerTLS)); e != nil && !errors.Is(e, http.ErrServerClosed) {
+			log.Printf("peer HTTPS stopped: %v", e)
+		}
+	}()
+	log.Printf("node=%s peer-https=%s ready (mutual TLS required)", c.ID, raw.Addr())
+	return func() {
+		ctx, cancel := context.WithTimeout(context.Background(), c.Timeout)
+		defer cancel()
+		if srv.Shutdown(ctx) != nil {
+			_ = srv.Close()
+		}
+		<-done
+	}, nil
+}
+
 // registerSeedPeers adds Week 8 gRPC seeds ("node-b:9090") to the CW1 registry
 // so /v1/remote-files?peer_id=node-b works across containers. The ID is taken
 // from the service name and is only a candidate: the RPC reply carries the
@@ -202,9 +289,22 @@ func Wire(ctx context.Context, c config.Config, mux *http.ServeMux) (func(), err
 // HTTP port. Week 10 replaces this with authenticated membership.
 func registerSeedPeers(c config.Config, reg *state.Registry) {
 	_, httpPort, _ := net.SplitHostPort(c.HTTP)
+	_, grpcPort, _ := net.SplitHostPort(c.GRPC)
 	for _, s := range c.PeerSeeds {
 		if strings.HasPrefix(s, "https://") {
-			continue // Week 10 peer-HTTPS seeds are handled by gossip
+			// Secure seed (Week 9 Compose): https://node-b:9444 names the
+			// peer listener. Same-port convention as above: the peer's gRPC
+			// endpoint is the service name plus this node's gRPC port. The
+			// ID is still only a candidate; the mTLS call verifies it.
+			if grpcPort == "" {
+				continue
+			}
+			u := strings.TrimPrefix(s, "https://")
+			h, _, err := net.SplitHostPort(strings.TrimSuffix(u, "/"))
+			if err != nil {
+				continue
+			}
+			s = net.JoinHostPort(h, grpcPort)
 		}
 		host, _, err := net.SplitHostPort(s)
 		if err != nil || !config.ValidID(host) || host == c.ID {
