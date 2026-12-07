@@ -1,10 +1,10 @@
-commit: 9760d1718edf03d000b053340619382217128c02
-date:   2026-12-07T14:20:33Z (UTC)
+commit: 6b28d366e1e62b0d103a65b4f5bc54e7b0e8e90e
+date:   2026-12-07T16:20:28Z (UTC)
 cwd:    submission root
 
 # Week 6 notification A->B over mutual TLS (peer listener 9444), seen on B:
 $ curl <reader> -H Authorization: Bearer <token> https://localhost:8442/v1/events
-{"node_id":"node-b","bus":{"subscribers":6,"published":2,"delivered":2,"dropped":0,"closed":false},"counter_consumer_total":0,"forward_sent":0,"forward_dropped":0,"inbound_accepted":1,"inbound_duplicates_ignored":0,"recent":["2026-12-07T14:20:32Z event node=node-b source=peer kind=peer.file.added id=node-a-1 origin=node-a name=week09.txt","2026-12-07T14:20:32Z event node=node-b source=sync kind=file.synced id=node-b-1 origin=node-b name=week09.txt"],"policy":"bounded queue 64 per subscriber, drop-newest, in-memory at-most-once"}
+{"node_id":"node-b","bus":{"subscribers":6,"published":2,"delivered":2,"dropped":0,"closed":false},"counter_consumer_total":0,"forward_sent":0,"forward_dropped":0,"inbound_accepted":1,"inbound_duplicates_ignored":0,"recent":["2026-12-07T16:20:26Z event node=node-b source=peer kind=peer.file.added id=node-a-1 origin=node-a name=week09.txt","2026-12-07T16:20:26Z event node=node-b source=sync kind=file.synced id=node-b-1 origin=node-b name=week09.txt"],"policy":"bounded queue 64 per subscriber, drop-newest, in-memory at-most-once"}
 
 [HTTP 200]
 
@@ -25,11 +25,11 @@ Get "https://node-b:9444/v1/peer/files/week09.txt": remote error: tls: certifica
 [exit 1]
 
 # ...and records the refused handshake:
-node-b-1  | peer-https 2026/12/07 14:20:35 http: TLS handshake error from 172.18.0.2:54462: tls: client didn't provide a certificate
+node-b-1  | peer-https 2026/12/07 16:20:31 http: TLS handshake error from 172.18.0.4:38270: tls: client didn't provide a certificate
 
 # A JWT does not open the peer listener either (it is not published to the host):
 $ curl https://localhost:9444/ (host)
-curl: (7) Failed to connect to localhost:9444 after 17 ms: Could not connect to server
+curl: (7) Failed to connect to localhost:9444 after 5 ms: Could not connect to server
 
 # No token or private key material in any node log (count of JWT-shaped strings):
 $ docker compose logs | grep -c 'eyJ'

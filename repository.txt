@@ -1,7 +1,6 @@
 Repository: https://github.com/khattabhassan/6CC545-CW1
 Final tag: final-cw2
-Code commit under test (all evidence/final results): 9760d1718edf03d000b053340619382217128c02
-Later code change: 6524f01 adds the demo-only DEMO_SLOW_CONSUMER subscriber (off by default); its live run, evidence/final/live-events/, was recorded at 01c3e09. Unit and Linux race tests pass at that point.
+Code commit under test (all evidence/final results, including live-events/ and live-security/07): 6b28d366e1e62b0d103a65b4f5bc54e7b0e8e90e
 Final-cw2 commit: the commit tagged final-cw2 (code above plus evidence, documentation and the report in report/)
 Weekly checkpoints: week06 week07 week08 week09 week10 (CW1 submission: final-cw1, unchanged)
 Student number: 100854079

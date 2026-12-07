@@ -1,5 +1,5 @@
-commit: 9760d1718edf03d000b053340619382217128c02
-date:   2026-12-07T14:20:28Z (UTC)
+commit: 6b28d366e1e62b0d103a65b4f5bc54e7b0e8e90e
+date:   2026-12-07T16:20:18Z (UTC)
 cwd:    submission root
 
 # Health is the only public route (TLS, verified against the lab CA):
@@ -23,7 +23,7 @@ $ curl (no token) -i https://localhost:8441/v1/files
 HTTP/1.1 401 Unauthorized
 Content-Type: application/json; charset=utf-8
 Www-Authenticate: Bearer realm="cw2-api"
-Date: Mon, 07 Dec 2026 14:20:28 GMT
+Date: Mon, 07 Dec 2026 16:20:20 GMT
 Content-Length: 28
 
 {"error":"unauthenticated"}
@@ -55,6 +55,18 @@ $ curl (no token, unknown route: protected too) https://localhost:8441/v1/anythi
 
 [HTTP 401]
 
+# 401: forged writer tokens. HS256 with the old shared key (nodes accept ES256 only),
+# and ES256 signed by a key that is not the lab token key:
+$ curl (HS256 writer token) -H Authorization: Bearer <token> https://localhost:8441/v1/files
+{"error":"unauthenticated"}
+
+[HTTP 401]
+
+$ curl (ES256, rogue key) -H Authorization: Bearer <token> https://localhost:8441/v1/files
+{"error":"unauthenticated"}
+
+[HTTP 401]
+
 # 403: reader may read but not write
 $ curl <reader> -H Authorization: Bearer <token> https://localhost:8441/v1/files
 []
@@ -78,11 +90,12 @@ week09 secure file from node-a
 [HTTP 200]
 
 # Auth rejections in node-a's log (reason category only, never the token):
-node-a-1  | 2026/12/07 14:20:28 auth reject method=GET path=/v1/files status=401 reason="unauthenticated: need exactly one Authorization header"
-node-a-1  | 2026/12/07 14:20:29 auth reject method=GET path=/v1/files status=401 reason="unauthenticated: malformed"
-node-a-1  | 2026/12/07 14:20:31 auth reject method=GET path=/v1/files status=401 reason="unauthenticated: expired"
-node-a-1  | 2026/12/07 14:20:31 auth reject method=GET path=/v1/files status=401 reason="unauthenticated: wrong audience"
-node-a-1  | 2026/12/07 14:20:31 auth reject method=GET path=/v1/files status=401 reason="unauthenticated: wrong issuer"
-node-a-1  | 2026/12/07 14:20:31 auth reject method=GET path=/v1/anything status=401 reason="unauthenticated: need exactly one Authorization header"
-node-a-1  | 2026/12/07 14:20:32 auth reject method=PUT path=/v1/files/week09.txt status=403 reason="forbidden: role reader cannot writer"
+node-a-1  | 2026/12/07 16:20:20 auth reject method=GET path=/v1/files status=401 reason="unauthenticated: malformed"
+node-a-1  | 2026/12/07 16:20:23 auth reject method=GET path=/v1/files status=401 reason="unauthenticated: expired"
+node-a-1  | 2026/12/07 16:20:23 auth reject method=GET path=/v1/files status=401 reason="unauthenticated: wrong audience"
+node-a-1  | 2026/12/07 16:20:23 auth reject method=GET path=/v1/files status=401 reason="unauthenticated: wrong issuer"
+node-a-1  | 2026/12/07 16:20:24 auth reject method=GET path=/v1/anything status=401 reason="unauthenticated: need exactly one Authorization header"
+node-a-1  | 2026/12/07 16:20:24 auth reject method=GET path=/v1/files status=401 reason="unauthenticated: bad signature"
+node-a-1  | 2026/12/07 16:20:25 auth reject method=GET path=/v1/files status=401 reason="unauthenticated: bad signature"
+node-a-1  | 2026/12/07 16:20:26 auth reject method=PUT path=/v1/files/week09.txt status=403 reason="forbidden: role reader cannot writer"
 

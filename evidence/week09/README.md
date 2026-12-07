@@ -46,7 +46,9 @@ every lab certificate also lists `localhost`, so hostname verification alone
 cannot tell nodes apart.
 
 **Known limitations** (see `source/docs/threat-model.md`):
-* The HS256 key is shared by all verifiers (R1).
+* The HS256 key is shared by all verifiers (R1). Closed later, at the final
+  stage: nodes now hold only an ES256 public key
+  (`evidence/final/live-security/03-secure-up.txt`, `04-api-authz.txt`).
 * There is no revocation (R2). Windows `curl`/Schannel therefore needs
   `--ssl-no-revoke`, which skips only that lookup.
 * Peer authorisation is coarse (R3).

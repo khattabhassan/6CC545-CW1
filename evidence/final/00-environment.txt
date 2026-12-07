@@ -1,10 +1,10 @@
-commit: 9760d1718edf03d000b053340619382217128c02
-date:   2026-12-07T14:17:54Z (UTC)
+commit: 6b28d366e1e62b0d103a65b4f5bc54e7b0e8e90e
+date:   2026-12-07T16:17:20Z (UTC)
 cwd:    submission root
 
 # Working tree must be clean so every result refers to the commit above:
 $ git status --short
-?? evidence/final/
+ M evidence/final/00-environment.txt
 (end of status)
 
 $ git tag --points-at HEAD

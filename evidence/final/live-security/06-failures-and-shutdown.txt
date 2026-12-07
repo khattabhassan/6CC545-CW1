@@ -1,5 +1,5 @@
-commit: 9760d1718edf03d000b053340619382217128c02
-date:   2026-12-07T14:20:37Z (UTC)
+commit: 6b28d366e1e62b0d103a65b4f5bc54e7b0e8e90e
+date:   2026-12-07T16:20:36Z (UTC)
 cwd:    submission root
 
 # Secure stop of node-b: A stays healthy, the remote call fails within NODE_TIMEOUT
@@ -29,25 +29,25 @@ $ curl <reader> -H Authorization: Bearer <token> https://localhost:8441/v1/remot
 [HTTP 200]
 
 # Fail-closed startup: the same image with an incomplete security configuration refuses to start
-$ docker compose -f compose.secure.yaml run --rm --no-deps -e JWT_KEY_FILE= node-a
- Container cw2-secure-node-a-run-9a33a7ea34be Creating 
- Container cw2-secure-node-a-run-9a33a7ea34be Created 
-2026/12/07 14:20:43 configuration: SECURITY_MODE=required but JWT_KEY_FILE not set
+$ docker compose -f compose.secure.yaml run --rm --no-deps -e JWT_PUBLIC_KEY_FILE= node-a
+ Container cw2-secure-node-a-run-17d3d98fde98 Creating 
+ Container cw2-secure-node-a-run-17d3d98fde98 Created 
+2026/12/07 16:20:42 configuration: SECURITY_MODE=required but JWT_KEY_FILE (or JWT_PUBLIC_KEY_FILE) not set
 
 [exit 2]
 
 $ docker compose -f compose.secure.yaml run --rm --no-deps -e TCP_ADDR=0.0.0.0:7000 node-a
- Container cw2-secure-node-a-run-dcc58a51a592 Creating 
- Container cw2-secure-node-a-run-dcc58a51a592 Created 
-2026/12/07 14:20:45 configuration: SECURITY_MODE=required forbids the plaintext TCP/UDP transports (unset TCP_ADDR/UDP_ADDR)
+ Container cw2-secure-node-a-run-d0e22c10b748 Creating 
+ Container cw2-secure-node-a-run-d0e22c10b748 Created 
+2026/12/07 16:20:43 configuration: SECURITY_MODE=required forbids the plaintext TCP/UDP transports (unset TCP_ADDR/UDP_ADDR)
 
 [exit 2]
 
 # node-a certificate mounted as node-b: identity != NODE_ID
 $ docker compose -f compose.secure.yaml run --rm --no-deps -e NODE_ID=node-b node-a
- Container cw2-secure-node-a-run-95ad906dbb82 Creating 
- Container cw2-secure-node-a-run-95ad906dbb82 Created 
-2026/12/07 14:20:46 node stopped: security: certificate identity "node-a" does not match NODE_ID "node-b"
+ Container cw2-secure-node-a-run-355e54ddd201 Creating 
+ Container cw2-secure-node-a-run-355e54ddd201 Created 
+2026/12/07 16:20:44 node stopped: security: certificate identity "node-a" does not match NODE_ID "node-b"
 
 [exit 1]
 

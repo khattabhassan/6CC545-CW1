@@ -1,5 +1,5 @@
-commit: 9760d1718edf03d000b053340619382217128c02
-date:   2026-12-07T14:19:05Z (UTC)
+commit: 6b28d366e1e62b0d103a65b4f5bc54e7b0e8e90e
+date:   2026-12-07T16:18:35Z (UTC)
 cwd:    submission root
 
 # Two CW1-style nodes (SECURITY_MODE=off, loopback only), the real cmd/node binary
@@ -81,8 +81,8 @@ $ curl http://127.0.0.1:8081/v1/remote-files?peer_id=node-b
 [HTTP 503]
 
 ## node logs
-2026/12/07 16:19:05 node=node-a storage recovered=0 temps_removed=0 skipped=0
-2026/12/07 16:19:05 node=node-a http=127.0.0.1:8081 ready (loopback teaching service; no authentication)
-2026/12/07 16:19:05 node=node-b storage recovered=0 temps_removed=0 skipped=0
-2026/12/07 16:19:05 node=node-b http=127.0.0.1:8082 ready (loopback teaching service; no authentication)
-2026/12/07 16:19:06 event node=node-b source=local kind=file.added id=node-b-1 origin=node-b name=rt0.txt
+2026/12/07 18:18:35 node=node-a storage recovered=0 temps_removed=0 skipped=0
+2026/12/07 18:18:35 node=node-a http=127.0.0.1:8081 ready (loopback teaching service; no authentication)
+2026/12/07 18:18:35 node=node-b storage recovered=0 temps_removed=0 skipped=0
+2026/12/07 18:18:35 node=node-b http=127.0.0.1:8082 ready (loopback teaching service; no authentication)
+2026/12/07 18:18:36 event node=node-b source=local kind=file.added id=node-b-1 origin=node-b name=rt0.txt

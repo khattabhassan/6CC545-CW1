@@ -1,5 +1,5 @@
-commit: 9760d1718edf03d000b053340619382217128c02
-date:   2026-12-07T14:18:10Z (UTC)
+commit: 6b28d366e1e62b0d103a65b4f5bc54e7b0e8e90e
+date:   2026-12-07T16:17:42Z (UTC)
 cwd:    source/ mounted at /src in public.ecr.aws/docker/library/golang:1.27.3-bookworm
 
 $ docker run --rm -v C:/Users/L/6CC545-CW2-work/source:/src -w /src -v cw2-gomod:/go/pkg/mod public.ecr.aws/docker/library/golang:1.27.3-bookworm sh -c go version && go env CGO_ENABLED CC && go mod download && go test -race -tags acceptance ./... -count=1 -timeout 120s && go test -race ./... -count=1 -timeout 120s
@@ -8,49 +8,51 @@ go version go1.27.3 linux/amd64
 gcc
 ?   	example.edu/6cc545/cw1/api/files/v1	[no test files]
 ?   	example.edu/6cc545/cw1/cmd/deploycheck	[no test files]
-ok  	example.edu/6cc545/cw1/cmd/devcert	1.030s
+ok  	example.edu/6cc545/cw1/cmd/devcert	1.022s
 ?   	example.edu/6cc545/cw1/cmd/devtoken	[no test files]
 ?   	example.edu/6cc545/cw1/cmd/ipcclient	[no test files]
 ?   	example.edu/6cc545/cw1/cmd/node	[no test files]
+?   	example.edu/6cc545/cw1/cmd/peercheck	[no test files]
 ?   	example.edu/6cc545/cw1/cmd/probe	[no test files]
 ?   	example.edu/6cc545/cw1/cmd/request	[no test files]
 ok  	example.edu/6cc545/cw1/examples/firstfunction	1.016s
 ?   	example.edu/6cc545/cw1/examples/jsonmodel	[no test files]
-ok  	example.edu/6cc545/cw1/internal/app	4.378s
-ok  	example.edu/6cc545/cw1/internal/config	1.072s
-ok  	example.edu/6cc545/cw1/internal/events	1.254s
-ok  	example.edu/6cc545/cw1/internal/httpapi	1.094s
-ok  	example.edu/6cc545/cw1/internal/ipc	1.501s
-ok  	example.edu/6cc545/cw1/internal/membership	1.062s
-ok  	example.edu/6cc545/cw1/internal/model	1.060s
-ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.121s
-ok  	example.edu/6cc545/cw1/internal/security	1.116s
-ok  	example.edu/6cc545/cw1/internal/state	1.044s
-ok  	example.edu/6cc545/cw1/internal/storage	1.567s
-ok  	example.edu/6cc545/cw1/internal/syncstate	1.064s
-ok  	example.edu/6cc545/cw1/internal/transfer	1.473s
+ok  	example.edu/6cc545/cw1/internal/app	7.365s
+ok  	example.edu/6cc545/cw1/internal/config	1.058s
+ok  	example.edu/6cc545/cw1/internal/events	1.259s
+ok  	example.edu/6cc545/cw1/internal/httpapi	1.059s
+ok  	example.edu/6cc545/cw1/internal/ipc	1.515s
+ok  	example.edu/6cc545/cw1/internal/membership	1.033s
+ok  	example.edu/6cc545/cw1/internal/model	1.033s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.088s
+ok  	example.edu/6cc545/cw1/internal/security	1.115s
+ok  	example.edu/6cc545/cw1/internal/state	1.035s
+ok  	example.edu/6cc545/cw1/internal/storage	1.544s
+ok  	example.edu/6cc545/cw1/internal/syncstate	1.050s
+ok  	example.edu/6cc545/cw1/internal/transfer	1.451s
 ?   	example.edu/6cc545/cw1/api/files/v1	[no test files]
 ?   	example.edu/6cc545/cw1/cmd/deploycheck	[no test files]
-ok  	example.edu/6cc545/cw1/cmd/devcert	1.035s
+ok  	example.edu/6cc545/cw1/cmd/devcert	1.047s
 ?   	example.edu/6cc545/cw1/cmd/devtoken	[no test files]
 ?   	example.edu/6cc545/cw1/cmd/ipcclient	[no test files]
 ?   	example.edu/6cc545/cw1/cmd/node	[no test files]
+?   	example.edu/6cc545/cw1/cmd/peercheck	[no test files]
 ?   	example.edu/6cc545/cw1/cmd/probe	[no test files]
 ?   	example.edu/6cc545/cw1/cmd/request	[no test files]
-ok  	example.edu/6cc545/cw1/examples/firstfunction	1.032s
+ok  	example.edu/6cc545/cw1/examples/firstfunction	1.031s
 ?   	example.edu/6cc545/cw1/examples/jsonmodel	[no test files]
-ok  	example.edu/6cc545/cw1/internal/app	4.386s
-ok  	example.edu/6cc545/cw1/internal/config	1.043s
-ok  	example.edu/6cc545/cw1/internal/events	1.232s
-ok  	example.edu/6cc545/cw1/internal/httpapi	1.070s
-ok  	example.edu/6cc545/cw1/internal/ipc	1.488s
-ok  	example.edu/6cc545/cw1/internal/membership	1.045s
-ok  	example.edu/6cc545/cw1/internal/model	1.042s
-ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.073s
-ok  	example.edu/6cc545/cw1/internal/security	1.040s
-ok  	example.edu/6cc545/cw1/internal/state	1.045s
-ok  	example.edu/6cc545/cw1/internal/storage	1.443s
-ok  	example.edu/6cc545/cw1/internal/syncstate	1.020s
-ok  	example.edu/6cc545/cw1/internal/transfer	1.385s
+ok  	example.edu/6cc545/cw1/internal/app	7.310s
+ok  	example.edu/6cc545/cw1/internal/config	1.055s
+ok  	example.edu/6cc545/cw1/internal/events	1.252s
+ok  	example.edu/6cc545/cw1/internal/httpapi	1.057s
+ok  	example.edu/6cc545/cw1/internal/ipc	1.512s
+ok  	example.edu/6cc545/cw1/internal/membership	1.051s
+ok  	example.edu/6cc545/cw1/internal/model	1.028s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.089s
+ok  	example.edu/6cc545/cw1/internal/security	1.077s
+ok  	example.edu/6cc545/cw1/internal/state	1.057s
+ok  	example.edu/6cc545/cw1/internal/storage	1.504s
+ok  	example.edu/6cc545/cw1/internal/syncstate	1.028s
+ok  	example.edu/6cc545/cw1/internal/transfer	1.421s
 [exit 0]
 

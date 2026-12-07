@@ -1,5 +1,5 @@
-commit: 01c3e09e4f465f3a6a009a47e6b87a3c4357e87c
-date:   2026-12-07T14:43:59Z (UTC)
+commit: 6b28d366e1e62b0d103a65b4f5bc54e7b0e8e90e
+date:   2026-12-07T16:25:54Z (UTC)
 cwd:    submission root
 
 # Start the secure deployment with the demo subscriber on node-a only
@@ -15,7 +15,7 @@ node-b    running   Up 6 seconds (healthy)
 node-c    running   Up 7 seconds (healthy)
 
 # node-a startup line for the demo subscriber; node-b has none:
-node-a-1  | 2026/12/07 14:44:15 event demo node=node-a slow_consumer=on delay=2s queue=64
+node-a-1  | 2026/12/07 16:25:58 event demo node=node-a slow_consumer=on delay=2s queue=64
 
 # Before the burst. Subscribers per node: counter, log, peer notices, sync, and one
 # forwarder per peer (2) = 6. node-a has the slow one as well = 7.
@@ -62,15 +62,15 @@ $ curl -H 'Authorization: Bearer <reader>' https://localhost:8442/v1/events   (n
 
 # Burst: 120 uploads to node-a, one after another (each a new file).
 # Per upload: HTTP status and the publish result returned by the API.
-upload 1: HTTP 201 in 0.050792s  {"delivered": 5, "dropped": 0, "id": "node-a-1", "kind": "file.added"}
-upload 2: HTTP 201 in 0.040571s  {"delivered": 5, "dropped": 0, "id": "node-a-2", "kind": "file.added"}
-upload 3: HTTP 201 in 0.041480s  {"delivered": 5, "dropped": 0, "id": "node-a-3", "kind": "file.added"}
+upload 1: HTTP 201 in 0.039307s  {"delivered": 5, "dropped": 0, "id": "node-a-1", "kind": "file.added"}
+upload 2: HTTP 201 in 0.043942s  {"delivered": 5, "dropped": 0, "id": "node-a-2", "kind": "file.added"}
+upload 3: HTTP 201 in 0.043790s  {"delivered": 5, "dropped": 0, "id": "node-a-3", "kind": "file.added"}
   ...
-upload 118: HTTP 201 in 0.098132s  {"delivered": 5, "dropped": 0, "id": "node-a-118", "kind": "file.added"}
-upload 119: HTTP 201 in 0.085794s  {"delivered": 4, "dropped": 1, "id": "node-a-119", "kind": "file.added"}
-upload 120: HTTP 201 in 0.086012s  {"delivered": 5, "dropped": 0, "id": "node-a-120", "kind": "file.added"}
+upload 118: HTTP 201 in 0.083261s  {"delivered": 4, "dropped": 1, "id": "node-a-118", "kind": "file.added"}
+upload 119: HTTP 201 in 0.045376s  {"delivered": 5, "dropped": 0, "id": "node-a-119", "kind": "file.added"}
+upload 120: HTTP 201 in 0.043054s  {"delivered": 4, "dropped": 1, "id": "node-a-120", "kind": "file.added"}
 
-uploads answered 201: 120 of 120; slowest upload: 0.513263s (publication did not wait for the slow subscriber)
+uploads answered 201: 120 of 120; slowest upload: 0.411791s (publication did not wait for the slow subscriber)
 
 # After the burst.
 #   counter_consumer_total = 120: the fast subscriber got every event.
@@ -83,8 +83,8 @@ $ curl -H 'Authorization: Bearer <reader>' https://localhost:8441/v1/events   (n
   "bus": {
     "subscribers": 7,
     "published": 120,
-    "delivered": 575,
-    "dropped": 25,
+    "delivered": 578,
+    "dropped": 22,
     "closed": false
   },
   "counter_consumer_total": 120,
@@ -95,7 +95,7 @@ $ curl -H 'Authorization: Bearer <reader>' https://localhost:8441/v1/events   (n
   "policy": "bounded queue 64 per subscriber, drop-newest, in-memory at-most-once",
   "slow_consumer": {
     "delay": "2s",
-    "received": 33
+    "received": 36
   }
 }
 
@@ -137,21 +137,21 @@ $ curl -H 'Authorization: Bearer <reader>' https://localhost:8443/v1/events   (n
 }
 
 # node-a log lines that report drops (first 5):
-node-a-1  | 2026/12/07 14:44:57 event publish node=node-a id=node-a-80 delivered=4 dropped=1
-node-a-1  | 2026/12/07 14:44:59 event publish node=node-a id=node-a-82 delivered=4 dropped=1
-node-a-1  | 2026/12/07 14:45:01 event publish node=node-a id=node-a-84 delivered=4 dropped=1
-node-a-1  | 2026/12/07 14:45:02 event publish node=node-a id=node-a-86 delivered=4 dropped=1
-node-a-1  | 2026/12/07 14:45:04 event publish node=node-a id=node-a-88 delivered=4 dropped=1
+node-a-1  | 2026/12/07 16:27:08 event publish node=node-a id=node-a-94 delivered=4 dropped=1
+node-a-1  | 2026/12/07 16:27:08 event publish node=node-a id=node-a-95 delivered=4 dropped=1
+node-a-1  | 2026/12/07 16:27:09 event publish node=node-a id=node-a-97 delivered=4 dropped=1
+node-a-1  | 2026/12/07 16:27:09 event publish node=node-a id=node-a-98 delivered=4 dropped=1
+node-a-1  | 2026/12/07 16:27:09 event publish node=node-a id=node-a-99 delivered=4 dropped=1
 
 # Shutdown is still bounded while the slow subscriber is mid-wait (bound: 10 s grace):
 $ docker compose -f compose.secure.yaml stop node-a
  Container cw2-secure-node-a-1 Stopped 
-stop took 1.38 s
+stop took 1.04 s
 $ docker inspect -f '{{.State.ExitCode}}' cw2-secure-node-a-1
 0
-node-a-1  | 2026/12/07 14:45:26 event publish node=node-a id=node-a-119 delivered=4 dropped=1
-node-a-1  | 2026/12/07 14:45:26 event node=node-a source=local kind=file.added id=node-a-119 origin=node-a name=slow-119.txt
-node-a-1  | 2026/12/07 14:45:27 event node=node-a source=local kind=file.added id=node-a-120 origin=node-a name=slow-120.txt
+node-a-1  | 2026/12/07 16:27:16 event node=node-a source=local kind=file.added id=node-a-119 origin=node-a name=slow-119.txt
+node-a-1  | 2026/12/07 16:27:17 event publish node=node-a id=node-a-120 delivered=4 dropped=1
+node-a-1  | 2026/12/07 16:27:17 event node=node-a source=local kind=file.added id=node-a-120 origin=node-a name=slow-120.txt
 
 $ docker compose -f compose.secure.yaml down -v
  Network cw2-secure_peers Removed 

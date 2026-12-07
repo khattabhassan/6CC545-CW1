@@ -1,46 +1,151 @@
-commit: 9760d1718edf03d000b053340619382217128c02
-date:   2026-12-07T14:22:12Z (UTC)
+commit: 6b28d366e1e62b0d103a65b4f5bc54e7b0e8e90e
+date:   2026-12-07T16:22:50Z (UTC)
 cwd:    submission root
 
-# Concurrent writes of ONE name on node-b and node-c (no coordinator):
+# Equal-version conflict, made certain: node-c is cut off from its peers by revoking
+# its certificate (REVOKED_FILE is re-read every 2 s; A and B then refuse node-c in the
+# TLS handshake). node-c still serves its own clients.
+$ openssl x509 -in secrets/node-c/server.crt -noout -serial >> secrets/revoked.txt   # 327CC6D3416FE8D7EAB145A6874B8FC5
+node-a incarnation=1 live=['node-b'] watermarks={'node-b': [1, 130], 'node-c': [1, 114]}
+node-b incarnation=1 live=['node-a'] watermarks={'node-a': [1, 128], 'node-c': [1, 115]}
+node-c incarnation=1 live=[] watermarks={'node-a': [1, 108], 'node-b': [1, 113]}
+
+node-a-1  | 2026/12/07 16:22:52 node=node-a revocation list reloaded revoked=1
+node-a-1  | 2026/12/07 16:22:57 node=node-a membership expire id=node-c (no announcement for 4s, local clock)
+node-b-1  | 2026/12/07 16:22:52 node=node-b revocation list reloaded revoked=1
+node-b-1  | 2026/12/07 16:22:57 node=node-b membership expire id=node-c (no announcement for 4s, local clock)
+node-c-1  | 2026/12/07 16:22:52 node=node-c revocation list reloaded revoked=1
+node-c-1  | 2026/12/07 16:22:52 node=node-c own certificate is revoked: peers will refuse this node until it is re-issued
+
+# node-c's handshakes are refused by its peers (last lines of node-a's log):
+node-a-1  | peer-https 2026/12/07 16:22:57 http: TLS handshake error from 172.18.0.2:57050: certificate revoked: serial 327CC6D3416FE8D7EAB145A6874B8FC5 (node-c)
+node-a-1  | peer-https 2026/12/07 16:22:58 http: TLS handshake error from 172.18.0.2:57052: certificate revoked: serial 327CC6D3416FE8D7EAB145A6874B8FC5 (node-c)
+node-a-1  | peer-https 2026/12/07 16:22:59 http: TLS handshake error from 172.18.0.2:57064: certificate revoked: serial 327CC6D3416FE8D7EAB145A6874B8FC5 (node-c)
+
+# Partitioned: one write of plan.txt on node-b, one on node-c. Neither sees the other:
 $ curl <writer> -X PUT -H 'X-Content-SHA256: 771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20' --data-binary 'plan from node-b' https://localhost:8442/v1/files/plan.txt   # node-b
 {"event":{"delivered":4,"dropped":0,"id":"node-b-2","kind":"file.added"},"file":{"name":"plan.txt","size":16,"sha256":"771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20","modified_unix":0}}
 
 $ curl <writer> -X PUT -H 'X-Content-SHA256: fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1' --data-binary 'plan from node-c' https://localhost:8443/v1/files/plan.txt   # node-c
-{"event":{"delivered":4,"dropped":0,"id":"node-c-3","kind":"file.added"},"file":{"name":"plan.txt","size":16,"sha256":"fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1","modified_unix":0}}
+{"event":{"delivered":4,"dropped":0,"id":"node-c-2","kind":"file.added"},"file":{"name":"plan.txt","size":16,"sha256":"fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1","modified_unix":0}}
 
-# Decision on every node (higher version wins, then larger writer_id):
-node-a plan.txt version=2 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
-node-b plan.txt version=2 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
-node-c plan.txt version=2 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+node-a plan.txt version=1 writer=node-b sha256=771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20
+node-b plan.txt version=1 writer=node-b sha256=771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20
+node-c plan.txt version=1 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+
+# Heal: the serial line is commented out (Docker Desktop bind mounts can serve a shrunk
+# file late, so the file only grows during the run; the original is put back at the end).
+$ edit secrets/revoked.txt: serial=327CC6D3416FE8D7EAB145A6874B8FC5 -> # restored: serial=327CC6D3416FE8D7EAB145A6874B8FC5
+node-a incarnation=1 live=['node-b', 'node-c'] watermarks={'node-b': [1, 225], 'node-c': [1, 195]}
+node-b incarnation=1 live=['node-a', 'node-c'] watermarks={'node-a': [1, 224], 'node-c': [1, 196]}
+node-c incarnation=1 live=['node-a', 'node-b'] watermarks={'node-a': [1, 226], 'node-b': [1, 230]}
+
+# Decision on every node: both writes are version 1, so the larger writer_id (node-c)
+# wins. The losing write is NOT discarded: it is kept as plan.txt.conflict-node-b.
+# The copy is an ordinary local write: if two nodes both make it, the later one gets a
+# higher version. The bytes are the same, and every node ends with the same record.
+node-a plan.txt version=1 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+node-a plan.txt.conflict-node-b version=2 writer=node-b sha256=771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20
+node-b plan.txt version=1 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+node-b plan.txt.conflict-node-b version=2 writer=node-b sha256=771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20
+node-c plan.txt version=1 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+node-c plan.txt.conflict-node-b version=2 writer=node-b sha256=771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20
 
 $ curl <reader> https://localhost:8441/v1/files/plan.txt   # node-a
 plan from node-c
 
+$ curl <reader> https://localhost:8441/v1/files/plan.txt.conflict-node-b   # node-a
+plan from node-b
+
 $ curl <reader> https://localhost:8442/v1/files/plan.txt   # node-b
 plan from node-c
+
+$ curl <reader> https://localhost:8442/v1/files/plan.txt.conflict-node-b   # node-b
+plan from node-b
 
 $ curl <reader> https://localhost:8443/v1/files/plan.txt   # node-c
 plan from node-c
 
-# Repeated decision after two more anti-entropy rounds (stable):
-node-a plan.txt version=2 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
-node-b plan.txt version=2 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
-node-c plan.txt version=2 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+$ curl <reader> https://localhost:8443/v1/files/plan.txt.conflict-node-b   # node-c
+plan from node-b
 
-# A later write on node-a gets a HIGHER version than anything it observed, and wins everywhere:
+node-b-1  | 2026/12/07 16:23:12 node=node-b sync committed name=plan.txt version=1 writer=node-c from=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+node-b-1  | 2026/12/07 16:23:12 node=node-b sync CONFLICT name=plan.txt winner=v1/node-c loser=v1/node-b kept_as=plan.txt.conflict-node-b
+node-a-1  | 2026/12/07 16:23:00 node=node-a sync committed name=plan.txt version=1 writer=node-b from=node-b sha256=771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20
+node-a-1  | 2026/12/07 16:23:12 node=node-a sync committed name=plan.txt version=1 writer=node-c from=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+node-a-1  | 2026/12/07 16:23:12 node=node-a sync CONFLICT name=plan.txt winner=v1/node-c loser=v1/node-b kept_as=plan.txt.conflict-node-b
+node-a-1  | 2026/12/07 16:23:12 node=node-a sync committed name=plan.txt.conflict-node-b version=2 writer=node-b from=node-b sha256=771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20
+node-c-1  | 2026/12/07 16:23:12 node=node-c sync committed name=plan.txt.conflict-node-b version=1 writer=node-a from=node-a sha256=771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20
+node-c-1  | 2026/12/07 16:23:12 node=node-c sync committed name=plan.txt.conflict-node-b version=2 writer=node-b from=node-b sha256=771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20
+
+# Repeated decision after two more anti-entropy rounds (stable; no copy of a copy):
+node-a plan.txt version=1 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+node-a plan.txt.conflict-node-b version=2 writer=node-b sha256=771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20
+node-b plan.txt version=1 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+node-b plan.txt.conflict-node-b version=2 writer=node-b sha256=771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20
+node-c plan.txt version=1 writer=node-c sha256=fa8d90d57bedf1e9e056a1b9364edccfaa1c90a3f0f41cb4ce61f3f2af1313a1
+node-c plan.txt.conflict-node-b version=2 writer=node-b sha256=771bf924ee64676f8ff382f6a4a6776c4242cfb58bc53bbcb0a2d63c81bb4f20
+
+# A later write on node-a gets a HIGHER version than anything it observed, and wins
+# everywhere. That is an update, not a conflict, so no new copy is made:
 $ curl <writer> -X PUT -H 'X-Content-SHA256: e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7' --data-binary 'plan revised on node-a' https://localhost:8441/v1/files/plan.txt   # node-a
-{"event":{"delivered":4,"dropped":0,"id":"node-a-4","kind":"file.added"},"file":{"name":"plan.txt","size":22,"sha256":"e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7","modified_unix":0}}
+{"event":{"delivered":4,"dropped":0,"id":"node-a-6","kind":"file.added"},"file":{"name":"plan.txt","size":22,"sha256":"e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7","modified_unix":0}}
 
-node-a plan.txt version=3 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
-node-b plan.txt version=3 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
-node-c plan.txt version=3 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+node-a plan.txt version=2 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+node-b plan.txt version=2 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+node-c plan.txt version=2 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+$ curl <reader> https://localhost:8441/v1/sync | count of conflict copies
+['plan.txt.conflict-node-b']
 
 # A bad integrity claim is rejected and changes nothing anywhere:
 $ curl <writer> -X PUT -H 'X-Content-SHA256: <digest of different bytes>' ... /v1/files/plan.txt
 {"error":"integrity_mismatch"}
 
-node-a plan.txt version=3 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
-node-b plan.txt version=3 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
-node-c plan.txt version=3 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+node-a plan.txt version=2 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+node-b plan.txt version=2 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+node-c plan.txt version=2 writer=node-a sha256=e4bfad91fe466d09e7efbc60f3a5f6b6393fe3a4b9f0d2631dac9b91b767a6c7
+
+# Delete is a versioned tombstone (version above the one it removes). A reader may not
+# delete; a writer's DELETE on node-b removes the file on every node:
+$ curl <reader> -X DELETE https://localhost:8442/v1/files/plan.txt   # node-b
+{"error":"forbidden"}
+
+[HTTP 403]
+
+$ curl <writer> -X DELETE https://localhost:8442/v1/files/plan.txt   # node-b
+
+[HTTP 204]
+
+node-a plan.txt version=3 writer=node-b sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 DELETED
+node-b plan.txt version=3 writer=node-b sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 DELETED
+node-c plan.txt version=3 writer=node-b sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 DELETED
+
+$ curl <reader> https://localhost:8441/v1/files/plan.txt   # node-a
+{"error":"not_found"}
+
+
+$ curl <reader> https://localhost:8442/v1/files/plan.txt   # node-b
+{"error":"not_found"}
+
+
+$ curl <reader> https://localhost:8443/v1/files/plan.txt   # node-c
+{"error":"not_found"}
+
+
+node-a-1  | 2026/12/07 16:23:57 node=node-a sync deleted name=plan.txt version=3 writer=node-b from=node-b
+node-c-1  | 2026/12/07 16:23:57 node=node-c sync deleted name=plan.txt version=3 writer=node-b from=node-b
+node-b-1  | 2026/12/07 16:23:53 node=node-b delete name=plan.txt tombstone version=3
+
+$ curl <writer> -X DELETE https://localhost:8441/v1/files/plan.txt   # node-a
+{"error":"not_found"}
+
+[HTTP 404]
+
+# Writing the name again later gives a version above the tombstone, so it comes back everywhere:
+$ curl <writer> -X PUT -H 'X-Content-SHA256: a4709e7de88f4c51be70a32366f3a466520ba8ffd6b63aadbddfdab574d86201' --data-binary 'plan restored on node-c' https://localhost:8443/v1/files/plan.txt   # node-c
+{"event":{"delivered":4,"dropped":0,"id":"node-c-6","kind":"file.added"},"file":{"name":"plan.txt","size":23,"sha256":"a4709e7de88f4c51be70a32366f3a466520ba8ffd6b63aadbddfdab574d86201","modified_unix":0}}
+
+node-a plan.txt version=4 writer=node-c sha256=a4709e7de88f4c51be70a32366f3a466520ba8ffd6b63aadbddfdab574d86201
+node-b plan.txt version=4 writer=node-c sha256=a4709e7de88f4c51be70a32366f3a466520ba8ffd6b63aadbddfdab574d86201
+node-c plan.txt version=4 writer=node-c sha256=a4709e7de88f4c51be70a32366f3a466520ba8ffd6b63aadbddfdab574d86201
 

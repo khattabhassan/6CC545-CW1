@@ -1,5 +1,5 @@
-commit: 9760d1718edf03d000b053340619382217128c02
-date:   2026-12-07T14:22:46Z (UTC)
+commit: 6b28d366e1e62b0d103a65b4f5bc54e7b0e8e90e
+date:   2026-12-07T16:24:12Z (UTC)
 cwd:    submission root
 
 # Stop node-b (node-a's ONLY seed). Liveness uses local receive time; TTL 4s, heartbeat 1s.
@@ -8,16 +8,20 @@ $ docker compose -f compose.secure.yaml stop node-b
  Container cw2-secure-node-b-1 Stopped 
 [exit 0]
 
-node-a incarnation=1 live=['node-c'] watermarks={'node-b': [1, 236], 'node-c': [1, 251]}
+node-a incarnation=1 live=['node-c'] watermarks={'node-b': [1, 416], 'node-c': [1, 398]}
 node-b unreachable
-node-c incarnation=1 live=['node-a'] watermarks={'node-a': [1, 245], 'node-b': [1, 237]}
+node-c incarnation=1 live=['node-a'] watermarks={'node-a': [1, 426], 'node-b': [1, 415]}
 
-node-a-1  | 2026/12/07 14:22:51 node=node-a membership expire id=node-b (no announcement for 4s, local clock)
-node-c-1  | 2026/12/07 14:22:51 node=node-c membership expire id=node-b (no announcement for 4s, local clock)
+node-c-1  | 2026/12/07 16:22:56 node=node-c membership expire id=node-a (no announcement for 4s, local clock)
+node-c-1  | 2026/12/07 16:22:56 node=node-c membership expire id=node-b (no announcement for 4s, local clock)
+node-c-1  | 2026/12/07 16:24:17 node=node-c membership expire id=node-b (no announcement for 4s, local clock)
+node-a-1  | 2026/12/07 16:22:57 node=node-a membership expire id=node-c (no announcement for 4s, local clock)
+node-a-1  | 2026/12/07 16:24:18 node=node-a membership expire id=node-b (no announcement for 4s, local clock)
+node-b-1  | 2026/12/07 16:22:57 node=node-b membership expire id=node-c (no announcement for 4s, local clock)
 
 # A and C still synchronise without node-b (no permanent coordinator):
 $ curl <writer> -X PUT -H 'X-Content-SHA256: 2ef63a171821df0db70af12e32ec051892b302c463a155d822de1aed73f24046' --data-binary 'written on node-c while node-b is stopped' https://localhost:8443/v1/files/while-b-down.txt   # node-c
-{"event":{"delivered":4,"dropped":0,"id":"node-c-5","kind":"file.added"},"file":{"name":"while-b-down.txt","size":41,"sha256":"2ef63a171821df0db70af12e32ec051892b302c463a155d822de1aed73f24046","modified_unix":0}}
+{"event":{"delivered":4,"dropped":0,"id":"node-c-7","kind":"file.added"},"file":{"name":"while-b-down.txt","size":41,"sha256":"2ef63a171821df0db70af12e32ec051892b302c463a155d822de1aed73f24046","modified_unix":0}}
 
 $ curl <reader> https://localhost:8441/v1/files/while-b-down.txt   # node-a
 written on node-c while node-b is stopped
@@ -28,14 +32,14 @@ $ docker compose -f compose.secure.yaml start node-b
  Container cw2-secure-node-b-1 Started 
 [exit 0]
 
-node-a incarnation=1 live=['node-b', 'node-c'] watermarks={'node-b': [2, 40], 'node-c': [1, 312]}
-node-b incarnation=2 live=['node-a', 'node-c'] watermarks={'node-a': [1, 308], 'node-c': [1, 314]}
-node-c incarnation=1 live=['node-a', 'node-b'] watermarks={'node-a': [1, 306], 'node-b': [2, 45]}
+node-a incarnation=1 live=['node-b', 'node-c'] watermarks={'node-b': [2, 42], 'node-c': [1, 458]}
+node-b incarnation=2 live=['node-a', 'node-c'] watermarks={'node-a': [1, 485], 'node-c': [1, 456]}
+node-c incarnation=1 live=['node-a', 'node-b'] watermarks={'node-a': [1, 484], 'node-b': [2, 44]}
 
-node-b-1  | 2026/12/07 14:21:46 node=node-b storage recovered=0 temps_removed=0 skipped=0
-node-b-1  | 2026/12/07 14:21:46 node=node-b membership incarnation=1 restored_watermarks=0 seeds=[https://node-c:9444]
-node-b-1  | 2026/12/07 14:23:05 node=node-b storage recovered=2 temps_removed=0 skipped=0
-node-b-1  | 2026/12/07 14:23:05 node=node-b membership incarnation=2 restored_watermarks=2 seeds=[https://node-c:9444]
+node-b-1  | 2026/12/07 16:22:22 node=node-b storage recovered=0 temps_removed=0 skipped=0
+node-b-1  | 2026/12/07 16:22:22 node=node-b membership incarnation=1 restored_watermarks=0 seeds=[https://node-c:9444]
+node-b-1  | 2026/12/07 16:24:30 node=node-b storage recovered=3 temps_removed=0 skipped=0
+node-b-1  | 2026/12/07 16:24:30 node=node-b membership incarnation=2 restored_watermarks=2 seeds=[https://node-c:9444]
 
 # node-b missed the notification while stopped; anti-entropy repairs it:
 $ curl <reader> https://localhost:8442/v1/files/while-b-down.txt   # node-b
@@ -51,38 +55,39 @@ $ docker compose -f compose.secure.yaml restart node-a
  Container cw2-secure-node-a-1 Started 
 [exit 0]
 
-node-a incarnation=2 live=['node-b', 'node-c'] watermarks={'node-b': [2, 85], 'node-c': [1, 357]}
-node-b incarnation=2 live=['node-a', 'node-c'] watermarks={'node-a': [2, 32], 'node-c': [1, 358]}
-node-c incarnation=1 live=['node-a', 'node-b'] watermarks={'node-a': [2, 33], 'node-b': [2, 87]}
+node-a incarnation=2 live=['node-b', 'node-c'] watermarks={'node-b': [2, 88], 'node-c': [1, 505]}
+node-b incarnation=2 live=['node-a', 'node-c'] watermarks={'node-a': [2, 34], 'node-c': [1, 504]}
+node-c incarnation=1 live=['node-a', 'node-b'] watermarks={'node-a': [2, 36], 'node-b': [2, 93]}
 
 # Stop under load: uploads to node-c in a loop while node-c is stopped (grace 10s, NODE_TIMEOUT 2s):
 $ time docker compose stop node-c
  Container cw2-secure-node-c-1 Stopping 
  Container cw2-secure-node-c-1 Stopped 
-stop took 2.09s (bound: stop_grace_period 10s)
-node-c-1  | 2026/12/07 14:23:30 event node=node-c source=local kind=file.added id=node-c-10 origin=node-c name=load.txt
-node-c-1  | 2026/12/07 14:23:30 event node=node-c source=local kind=file.added id=node-c-11 origin=node-c name=load.txt
-node-c-1  | 2026/12/07 14:23:31 event node=node-c source=local kind=file.added id=node-c-12 origin=node-c name=load.txt
-node-c-1  | 2026/12/07 14:23:31 event node=node-c source=local kind=file.added id=node-c-13 origin=node-c name=load.txt
+stop took 1.32s (bound: stop_grace_period 10s)
+node-c-1  | 2026/12/07 16:24:55 event node=node-c source=local kind=file.added id=node-c-12 origin=node-c name=load.txt
+node-c-1  | 2026/12/07 16:24:55 event node=node-c source=local kind=file.added id=node-c-13 origin=node-c name=load.txt
+node-c-1  | 2026/12/07 16:24:56 event node=node-c source=local kind=file.added id=node-c-14 origin=node-c name=load.txt
+node-c-1  | 2026/12/07 16:24:56 event node=node-c source=local kind=file.added id=node-c-15 origin=node-c name=load.txt
 
 $ docker compose -f compose.secure.yaml ps -a --format table {{.Service}}\t{{.State}}\t{{.Status}}
 SERVICE   STATE     STATUS
-node-a    running   Up 15 seconds (healthy)
-node-b    running   Up 30 seconds (healthy)
+node-a    running   Up 14 seconds (healthy)
+node-b    running   Up 28 seconds (healthy)
 node-c    exited    Exited (0) 2 seconds ago
 [exit 0]
 
 # No partial file is exposed: node-c volume right after the stop (temp files use private .tmp-* names and Recover removes them):
 $ docker compose -f compose.secure.yaml run --rm --no-deps --entrypoint /bin/ls node-c -la /data/files
- Container cw2-secure-node-c-run-742118f81f88 Creating 
- Container cw2-secure-node-c-run-742118f81f88 Created 
-total 24
-drwx------ 2 65532 65532 4096 Dec  7 14:23 .
-drwxr-xr-x 4 65532 65532 4096 Dec  7 14:21 ..
--rw------- 1 65532 65532    6 Dec  7 14:23 load.txt
--rw------- 1 65532 65532   22 Dec  7 14:22 plan.txt
--rw------- 1 65532 65532   31 Dec  7 14:22 report.txt
--rw------- 1 65532 65532   41 Dec  7 14:22 while-b-down.txt
+ Container cw2-secure-node-c-run-a748ac238a1f Creating 
+ Container cw2-secure-node-c-run-a748ac238a1f Created 
+total 28
+drwx------ 2 65532 65532 4096 Dec  7 16:24 .
+drwxr-xr-x 4 65532 65532 4096 Dec  7 16:22 ..
+-rw------- 1 65532 65532    6 Dec  7 16:24 load.txt
+-rw------- 1 65532 65532   23 Dec  7 16:24 plan.txt
+-rw------- 1 65532 65532   16 Dec  7 16:23 plan.txt.conflict-node-b
+-rw------- 1 65532 65532   31 Dec  7 16:22 report.txt
+-rw------- 1 65532 65532   41 Dec  7 16:24 while-b-down.txt
 [exit 0]
 
 # node-c restarts with its committed files intact (re-hashed by Recover):
@@ -98,9 +103,9 @@ node-a load.txt version=8 writer=node-c sha256=9e35f58423f1e7f305f93353ece071b17
 node-b load.txt version=8 writer=node-c sha256=9e35f58423f1e7f305f93353ece071b17729a2a3296802698b3cd16ab658d328
 node-c load.txt version=8 writer=node-c sha256=9e35f58423f1e7f305f93353ece071b17729a2a3296802698b3cd16ab658d328
 
-node-a incarnation=2 live=['node-b', 'node-c'] watermarks={'node-b': [2, 150], 'node-c': [2, 34]}
-node-b incarnation=2 live=['node-a', 'node-c'] watermarks={'node-a': [2, 97], 'node-c': [2, 35]}
-node-c incarnation=2 live=['node-a', 'node-b'] watermarks={'node-a': [2, 98], 'node-b': [2, 152]}
+node-a incarnation=2 live=['node-b', 'node-c'] watermarks={'node-b': [2, 147], 'node-c': [2, 33]}
+node-b incarnation=2 live=['node-a', 'node-c'] watermarks={'node-a': [2, 93], 'node-c': [2, 32]}
+node-c incarnation=2 live=['node-a', 'node-b'] watermarks={'node-a': [2, 95], 'node-b': [2, 150]}
 
 $ docker compose -f compose.secure.yaml down
  Container cw2-secure-node-b-1 Stopping 
