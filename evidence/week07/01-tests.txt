@@ -1,0 +1,104 @@
+commit: 6ce5b2f5afed117cb9976b83376552fdd6f21dfb
+date:   2026-12-07T13:24:41Z (UTC)
+cwd:    source/
+
+$ go version
+go version go1.27.1 windows/amd64
+[exit 0]
+
+$ go env GOOS GOARCH CGO_ENABLED CC GOMOD
+windows
+amd64
+0
+gcc
+C:\Users\L\6CC545-CW2-work\source\go.mod
+[exit 0]
+
+$ gcc --version
+scripts/evidence/common.sh: line 22: gcc: command not found
+
+$ go test ./internal/storage -count=1 -v
+=== RUN   TestScaffoldDirectory
+--- PASS: TestScaffoldDirectory (0.00s)
+=== RUN   TestFailedWritesKeepPreviousVersion
+--- PASS: TestFailedWritesKeepPreviousVersion (0.01s)
+=== RUN   TestZeroByteFileHasRealDigest
+--- PASS: TestZeroByteFileHasRealDigest (0.00s)
+=== RUN   TestUppercaseDigestIsNormalised
+--- PASS: TestUppercaseDigestIsNormalised (0.00s)
+=== RUN   TestNameRules
+--- PASS: TestNameRules (0.00s)
+=== RUN   TestConcurrentReadersAndWritersSeeCompleteVersions
+--- PASS: TestConcurrentReadersAndWritersSeeCompleteVersions (0.18s)
+=== RUN   TestCancellationDoesNotHoldLock
+--- PASS: TestCancellationDoesNotHoldLock (0.00s)
+=== RUN   TestRecoverRemovesTempsAndSkipsUnsafeEntries
+--- PASS: TestRecoverRemovesTempsAndSkipsUnsafeEntries (0.01s)
+=== RUN   TestOpenDetectsOnDiskCorruption
+--- PASS: TestOpenDetectsOnDiskCorruption (0.00s)
+PASS
+ok  	example.edu/6cc545/cw1/internal/storage	0.251s
+[exit 0]
+
+$ go test -tags acceptance ./internal/storage -count=1 -timeout 30s -v
+=== RUN   TestPortableNames
+--- PASS: TestPortableNames (0.00s)
+=== RUN   TestCommitRoundTripAndIsolation
+--- PASS: TestCommitRoundTripAndIsolation (0.01s)
+=== RUN   TestRejectedWritePreservesCommittedFile
+--- PASS: TestRejectedWritePreservesCommittedFile (0.00s)
+=== RUN   TestCancellationAndAbsentFile
+--- PASS: TestCancellationAndAbsentFile (0.00s)
+=== RUN   TestConcurrentSameNameConsistentSnapshot
+--- PASS: TestConcurrentSameNameConsistentSnapshot (0.02s)
+=== RUN   TestRecoverCommittedData
+--- PASS: TestRecoverCommittedData (0.00s)
+=== RUN   TestScaffoldDirectory
+--- PASS: TestScaffoldDirectory (0.00s)
+=== RUN   TestFailedWritesKeepPreviousVersion
+--- PASS: TestFailedWritesKeepPreviousVersion (0.01s)
+=== RUN   TestZeroByteFileHasRealDigest
+--- PASS: TestZeroByteFileHasRealDigest (0.00s)
+=== RUN   TestUppercaseDigestIsNormalised
+--- PASS: TestUppercaseDigestIsNormalised (0.00s)
+=== RUN   TestNameRules
+--- PASS: TestNameRules (0.00s)
+=== RUN   TestConcurrentReadersAndWritersSeeCompleteVersions
+--- PASS: TestConcurrentReadersAndWritersSeeCompleteVersions (0.20s)
+=== RUN   TestCancellationDoesNotHoldLock
+--- PASS: TestCancellationDoesNotHoldLock (0.00s)
+=== RUN   TestRecoverRemovesTempsAndSkipsUnsafeEntries
+--- PASS: TestRecoverRemovesTempsAndSkipsUnsafeEntries (0.01s)
+=== RUN   TestOpenDetectsOnDiskCorruption
+--- PASS: TestOpenDetectsOnDiskCorruption (0.00s)
+PASS
+ok  	example.edu/6cc545/cw1/internal/storage	0.292s
+[exit 0]
+
+$ go test -run Storage|Replacement|Event ./internal/app -count=1 -v
+=== RUN   TestEventsTwoNodesThroughApplication
+2026/12/07 15:24:43 node=node-b storage: no -data-dir given, using ephemeral C:\Users\L\AppData\Local\Temp\cw2-node-b-3917254177
+2026/12/07 15:24:43 node=node-b http=127.0.0.1:59529 ready (loopback teaching service; no authentication)
+2026/12/07 15:24:43 node=node-a storage: no -data-dir given, using ephemeral C:\Users\L\AppData\Local\Temp\cw2-node-a-2655944892
+2026/12/07 15:24:43 node=node-a http=127.0.0.1:59527 ready (loopback teaching service; no authentication)
+2026/12/07 15:24:43 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=report.txt
+2026/12/07 15:24:43 event node=node-b source=peer kind=peer.file.added id=node-a-1 origin=node-a name=report.txt
+--- PASS: TestEventsTwoNodesThroughApplication (0.09s)
+=== RUN   TestEventForwardToStoppedPeerIsBoundedDrop
+2026/12/07 15:24:43 node=node-a storage: no -data-dir given, using ephemeral C:\Users\L\AppData\Local\Temp\cw2-node-a-3069873638
+2026/12/07 15:24:43 node=node-a http=127.0.0.1:59537 ready (loopback teaching service; no authentication)
+2026/12/07 15:24:43 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=x.txt
+2026/12/07 15:24:44 event forward node=node-a peer=127.0.0.1:59536 id=node-a-1 outcome=dropped attempts=3 reason="tcp dial: dial tcp 127.0.0.1:59536: connectex: No connection could be made because the target machine actively refused it."
+--- PASS: TestEventForwardToStoppedPeerIsBoundedDrop (0.34s)
+=== RUN   TestStorageRoutePublishesOnlyAfterCommit
+2026/12/07 15:24:44 node=node-a http=127.0.0.1:59543 ready (loopback teaching service; no authentication)
+2026/12/07 15:24:44 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=good.txt
+--- PASS: TestStorageRoutePublishesOnlyAfterCommit (0.04s)
+=== RUN   TestFailedReplacementKeepsOldVersionThroughRoute
+2026/12/07 15:24:44 node=node-a http=127.0.0.1:59548 ready (loopback teaching service; no authentication)
+2026/12/07 15:24:44 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=doc.txt
+--- PASS: TestFailedReplacementKeepsOldVersionThroughRoute (0.03s)
+PASS
+ok  	example.edu/6cc545/cw1/internal/app	0.540s
+[exit 0]
+

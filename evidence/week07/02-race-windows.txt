@@ -1,0 +1,48 @@
+commit: 6ce5b2f5afed117cb9976b83376552fdd6f21dfb
+date:   2026-12-07T13:24:44Z (UTC)
+cwd:    source/
+
+$ go version
+go version go1.27.1 windows/amd64
+[exit 0]
+
+$ go env GOOS GOARCH CGO_ENABLED CC GOMOD
+windows
+amd64
+0
+gcc
+C:\Users\L\6CC545-CW2-work\source\go.mod
+[exit 0]
+
+$ gcc --version
+scripts/evidence/common.sh: line 22: gcc: command not found
+
+# Race detector attempt on the Windows dev machine.
+$ go test -race -tags acceptance ./internal/storage -count=1 -timeout 60s
+# runtime/cgo
+cgo: C compiler "gcc" not found: exec: "gcc": executable file not found in %PATH%
+FAIL	example.edu/6cc545/cw1/internal/storage [build failed]
+FAIL
+[exit 1]
+
+$ go test -race ./... -count=1 -timeout 60s
+# runtime/cgo
+cgo: C compiler "gcc" not found: exec: "gcc": executable file not found in %PATH%
+?   	example.edu/6cc545/cw1/api/files/v1	[no test files]
+FAIL	example.edu/6cc545/cw1/cmd/ipcclient [build failed]
+FAIL	example.edu/6cc545/cw1/cmd/node [build failed]
+FAIL	example.edu/6cc545/cw1/cmd/request [build failed]
+FAIL	example.edu/6cc545/cw1/examples/firstfunction [build failed]
+FAIL	example.edu/6cc545/cw1/examples/jsonmodel [build failed]
+FAIL	example.edu/6cc545/cw1/internal/app [build failed]
+FAIL	example.edu/6cc545/cw1/internal/config [build failed]
+FAIL	example.edu/6cc545/cw1/internal/events [build failed]
+FAIL	example.edu/6cc545/cw1/internal/httpapi [build failed]
+FAIL	example.edu/6cc545/cw1/internal/ipc [build failed]
+FAIL	example.edu/6cc545/cw1/internal/model [build failed]
+FAIL	example.edu/6cc545/cw1/internal/rpcfiles [build failed]
+FAIL	example.edu/6cc545/cw1/internal/state [build failed]
+FAIL	example.edu/6cc545/cw1/internal/storage [build failed]
+FAIL
+[exit 1]
+

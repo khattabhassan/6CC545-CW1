@@ -1,0 +1,58 @@
+commit: 6ce5b2f5afed117cb9976b83376552fdd6f21dfb
+date:   2026-12-07T13:25:06Z (UTC)
+cwd:    source/
+
+# Positive write then read (payload 'temperature=18.5\n', 17 bytes, sha256 62f1356c1a4ff4f5797d89d85eeb90c4c02a10a47d9a045a31cb0b7bfc689c06)
+$ curl -X PUT --data-binary @/tmp/tmp.j42Bj2IcvY/in.txt -H 'X-Content-SHA256: 62f1356c1a4ff4f5797d89d85eeb90c4c02a10a47d9a045a31cb0b7bfc689c06' http://127.0.0.1:8081/v1/files/reading.txt
+{"event":{"delivered":2,"dropped":0,"id":"node-a-1","kind":"file.added"},"file":{"name":"reading.txt","size":17,"sha256":"62f1356c1a4ff4f5797d89d85eeb90c4c02a10a47d9a045a31cb0b7bfc689c06","modified_unix":0}}
+
+HTTP 201
+
+$ curl -i http://127.0.0.1:8081/v1/files/reading.txt
+HTTP/1.1 200 OK
+Content-Length: 17
+Content-Type: application/octet-stream
+X-Content-Sha256: 62f1356c1a4ff4f5797d89d85eeb90c4c02a10a47d9a045a31cb0b7bfc689c06
+X-Content-Type-Options: nosniff
+Date: Mon, 07 Dec 2026 13:25:07 GMT
+
+temperature=18.5
+
+
+# Rejected name (path traversal and Windows device name)
+$ curl -X PUT --data-binary @/tmp/tmp.j42Bj2IcvY/in.txt -H 'X-Content-SHA256: 62f1356c1a4ff4f5797d89d85eeb90c4c02a10a47d9a045a31cb0b7bfc689c06' http://127.0.0.1:8081/v1/files/..%2Fescape.txt
+{"error":"invalid_name"}
+
+HTTP 400
+
+$ curl -X PUT --data-binary @/tmp/tmp.j42Bj2IcvY/in.txt -H 'X-Content-SHA256: 62f1356c1a4ff4f5797d89d85eeb90c4c02a10a47d9a045a31cb0b7bfc689c06' http://127.0.0.1:8081/v1/files/NUL.txt
+{"error":"invalid_name"}
+
+HTTP 400
+
+# Integrity failure: body differs from claimed digest; previous version must survive
+$ curl -X PUT --data-binary @/tmp/tmp.j42Bj2IcvY/bad.txt -H 'X-Content-SHA256: 62f1356c1a4ff4f5797d89d85eeb90c4c02a10a47d9a045a31cb0b7bfc689c06' http://127.0.0.1:8081/v1/files/reading.txt
+{"error":"integrity_mismatch"}
+
+HTTP 422
+
+$ curl http://127.0.0.1:8081/v1/files/reading.txt   (still the original bytes)
+temperature=18.5
+
+# Oversize (limit -max-file-bytes 1024)
+$ curl -X PUT --data-binary @/tmp/tmp.j42Bj2IcvY/big.bin -H 'X-Content-SHA256: e5a00aa9991ac8a5ee3109844d84a55583bd20572ad3ffcd42792f3c36b183ad' http://127.0.0.1:8081/v1/files/big.bin
+{"error":"too_large"}
+
+HTTP 413
+
+# Catalogue (REST) and storage directory contents: only the committed file, no temp files
+$ curl http://127.0.0.1:8081/v1/files
+[{"name":"reading.txt","size":17,"sha256":"62f1356c1a4ff4f5797d89d85eeb90c4c02a10a47d9a045a31cb0b7bfc689c06","modified_unix":0}]
+
+$ ls -A <data-dir>/files
+reading.txt
+
+# Events: exactly one file.added (the committed write)
+$ curl http://127.0.0.1:8081/v1/events
+{"node_id":"node-a","bus":{"subscribers":3,"published":1,"delivered":2,"dropped":0,"closed":false},"counter_consumer_total":1,"forward_sent":0,"forward_dropped":0,"inbound_accepted":0,"inbound_duplicates_ignored":0,"recent":["2026-12-07T13:25:07Z event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=reading.txt"],"policy":"bounded queue 64 per subscriber, drop-newest, in-memory at-most-once"}
+

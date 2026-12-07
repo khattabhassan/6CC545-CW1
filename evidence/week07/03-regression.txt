@@ -1,0 +1,33 @@
+commit: 6ce5b2f5afed117cb9976b83376552fdd6f21dfb
+date:   2026-12-07T13:24:59Z (UTC)
+cwd:    source/
+
+$ go build ./...
+[exit 0]
+
+$ go vet ./...
+[exit 0]
+
+$ go test ./... -count=1 -timeout 60s
+?   	example.edu/6cc545/cw1/api/files/v1	[no test files]
+?   	example.edu/6cc545/cw1/cmd/ipcclient	[no test files]
+?   	example.edu/6cc545/cw1/cmd/node	[no test files]
+?   	example.edu/6cc545/cw1/cmd/request	[no test files]
+ok  	example.edu/6cc545/cw1/examples/firstfunction	0.032s
+?   	example.edu/6cc545/cw1/examples/jsonmodel	[no test files]
+ok  	example.edu/6cc545/cw1/internal/app	0.546s
+ok  	example.edu/6cc545/cw1/internal/config	0.043s
+ok  	example.edu/6cc545/cw1/internal/events	0.207s
+ok  	example.edu/6cc545/cw1/internal/httpapi	0.067s
+ok  	example.edu/6cc545/cw1/internal/ipc	0.502s
+ok  	example.edu/6cc545/cw1/internal/model	0.043s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	0.072s
+ok  	example.edu/6cc545/cw1/internal/state	0.036s
+ok  	example.edu/6cc545/cw1/internal/storage	0.276s
+[exit 0]
+
+$ go test -tags acceptance ./internal/events ./internal/storage -count=1 -timeout 60s
+ok  	example.edu/6cc545/cw1/internal/events	0.193s
+ok  	example.edu/6cc545/cw1/internal/storage	0.232s
+[exit 0]
+

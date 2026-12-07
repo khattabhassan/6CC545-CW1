@@ -1,0 +1,2 @@
+2026/12/07 15:25:05 node=node-a http=127.0.0.1:8081 ready (loopback teaching service; no authentication)
+2026/12/07 15:25:07 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=reading.txt
