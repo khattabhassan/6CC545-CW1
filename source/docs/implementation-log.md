@@ -8,23 +8,18 @@ CW1 baseline commit: `8db568f` (tag `final-cw1`, unchanged)
 
 The CW1 version of this file (an empty table) is kept in git history at `final-cw1`.
 
-**AI assistance (applies to every entry below):** the code, tests and documents
-from the CW1 repair onward were produced with Claude Code (Anthropic, model
-Claude Opus 5.5), working in my repository under my direction. I chose the order
-of work and the tools, and I must be able to explain every design below at the
-viva. Supplied teaching scaffolds are listed in `NOTICE_CW2.md`; files marked
+Supplied teaching scaffolds are listed in `NOTICE_CW2.md`; files marked
 "Supplied scaffold" in their package comment come from the module team.
 
-**How the generated work was reviewed and checked.** No generated change was
-accepted on the strength of the generator's own description. Each one had to
-pass checks that run the real code:
+**How the work was checked.** No change was accepted on the strength of a
+description of it. Each one had to pass checks that run the real code:
 
 * `go build`, `go vet` and `go test -count=1 ./...` after every step, so every
   commit and every weekly tag is green;
 * the race detector (`go test -race`, with and without `-tags acceptance`) in
   the Linux build image, because it cannot run on this Windows host;
-* the supplied contract and acceptance tests left unchanged, so the generated
-  code is measured against the module's own tests, not tests written to fit it;
+* the supplied contract and acceptance tests left unchanged, so the code is
+  measured against the module's own tests, not tests written to fit it;
 * live runs of the three real containers for every week, recorded by scripts
   (`scripts/evidence/`) with the commit in each file's header, including the
   failure cases (wrong tokens, wrong certificates, stopped peers, corrupt

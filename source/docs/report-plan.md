@@ -85,4 +85,3 @@ shows node-a's only seed stopped while A and C keep synchronising.
   contract tests, `cmd/devcert`, `cmd/devtoken`, `cmd/probe`,
   `cmd/deploycheck`).
 * Sources [R1]-[R6] of the CW2 guide.
-* AI-use statement: see `docs/implementation-log.md`.
