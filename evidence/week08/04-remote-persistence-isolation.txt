@@ -1,52 +1,52 @@
-commit: cb7d739449b328e0ac6249de0de71f074aae98c7
-date:   2026-12-07T13:33:52Z (UTC)
+commit: bbd393012c43f693e6aceb4a93564ee9870c37d5
+date:   2026-12-07T13:43:16Z (UTC)
 cwd:    submission root
 
 # Genuine remote call: node-a -> node-b gRPC by Compose service name (node-b:9090)
 $ curl http://127.0.0.1:8081/v1/peers
 [{"id":"node-b","http_address":"node-b:8080","grpc_address":"node-b:9090","status":"unknown"},{"id":"node-c","http_address":"node-c:8080","grpc_address":"node-c:9090","status":"unknown"}]
 
-[HTTP 200 in 0.006805s]
+[HTTP 200 in 0.005863s]
 
 $ curl http://127.0.0.1:8081/v1/remote-files?peer_id=node-b
-curl: (52) Empty reply from server
+{"node_id":"node-b","files":[]}
 
-[HTTP 000 in 4.021411s]
+[HTTP 200 in 0.011859s]
 
 # Persistence and isolation. Write a synthetic file to A through the application:
 sha256 = 337f6d2f86027186b62e93c04bd2a198da76c3110878cd5d092c17f88d10ab3c
-$ curl -X PUT --data-binary @/tmp/w8.txt -H X-Content-SHA256: 337f6d2f86027186b62e93c04bd2a198da76c3110878cd5d092c17f88d10ab3c http://127.0.0.1:8081/v1/files/week08.txt
+$ curl -X PUT --data-binary @.w8-upload.tmp -H X-Content-SHA256: 337f6d2f86027186b62e93c04bd2a198da76c3110878cd5d092c17f88d10ab3c http://127.0.0.1:8081/v1/files/week08.txt
 {"event":{"delivered":4,"dropped":0,"id":"node-a-1","kind":"file.added"},"file":{"name":"week08.txt","size":34,"sha256":"337f6d2f86027186b62e93c04bd2a198da76c3110878cd5d092c17f88d10ab3c","modified_unix":0}}
 
-[HTTP 201 in 0.020459s]
+[HTTP 201 in 0.019864s]
 
 # A lists it; B and C do not (separate volumes, no synchronisation yet):
 $ curl http://127.0.0.1:8081/v1/files
 [{"name":"week08.txt","size":34,"sha256":"337f6d2f86027186b62e93c04bd2a198da76c3110878cd5d092c17f88d10ab3c","modified_unix":0}]
 
-[HTTP 200 in 0.014070s]
+[HTTP 200 in 0.004340s]
 
 $ curl http://127.0.0.1:8082/v1/files
 []
 
-[HTTP 200 in 0.009191s]
+[HTTP 200 in 0.004900s]
 
 $ curl http://127.0.0.1:8083/v1/files
 []
 
-[HTTP 200 in 0.015586s]
+[HTTP 200 in 0.003752s]
 
 # gRPC from B's point of view: node-b asks node-a by service name
 $ curl http://127.0.0.1:8082/v1/remote-files?peer_id=node-a
-curl: (52) Empty reply from server
+{"node_id":"node-a","files":[{"name":"week08.txt","size":34,"sha256":"337f6d2f86027186b62e93c04bd2a198da76c3110878cd5d092c17f88d10ab3c","modified_unix":0}]}
 
-[HTTP 000 in 4.013178s]
+[HTTP 200 in 0.021334s]
 
 # B received only the Week 6 notification (metadata), not the content:
 $ curl http://127.0.0.1:8082/v1/events
-{"node_id":"node-b","bus":{"subscribers":5,"published":1,"delivered":1,"dropped":0,"closed":false},"counter_consumer_total":0,"forward_sent":0,"forward_dropped":0,"inbound_accepted":1,"inbound_duplicates_ignored":0,"recent":["2026-12-07T13:33:56Z event node=node-b source=peer kind=peer.file.added id=node-a-1 origin=node-a name=week08.txt"],"policy":"bounded queue 64 per subscriber, drop-newest, in-memory at-most-once"}
+{"node_id":"node-b","bus":{"subscribers":5,"published":1,"delivered":1,"dropped":0,"closed":false},"counter_consumer_total":0,"forward_sent":0,"forward_dropped":0,"inbound_accepted":1,"inbound_duplicates_ignored":0,"recent":["2026-12-07T13:43:17Z event node=node-b source=peer kind=peer.file.added id=node-a-1 origin=node-a name=week08.txt"],"policy":"bounded queue 64 per subscriber, drop-newest, in-memory at-most-once"}
 
-[HTTP 200 in 0.012864s]
+[HTTP 200 in 0.011163s]
 
 # Restart node-a: catalogue recovered from its volume before readiness
 $ docker compose restart node-a
@@ -57,14 +57,14 @@ $ docker compose restart node-a
 $ curl http://127.0.0.1:8081/v1/files
 [{"name":"week08.txt","size":34,"sha256":"337f6d2f86027186b62e93c04bd2a198da76c3110878cd5d092c17f88d10ab3c","modified_unix":0}]
 
-[HTTP 200 in 0.016351s]
+[HTTP 200 in 0.006879s]
 
 $ curl http://127.0.0.1:8081/v1/files/week08.txt
 week08 synthetic file from node-a
 
-[HTTP 200 in 0.008073s]
+[HTTP 200 in 0.005097s]
 
 # node-a log lines about recovery:
-node-a-1  | 2026/12/07 13:33:31 node=node-a storage recovered=0 temps_removed=0 skipped=0
-node-a-1  | 2026/12/07 13:34:03 node=node-a storage recovered=1 temps_removed=0 skipped=0
+node-a-1  | 2026/12/07 13:43:04 node=node-a storage recovered=0 temps_removed=0 skipped=0
+node-a-1  | 2026/12/07 13:43:19 node=node-a storage recovered=1 temps_removed=0 skipped=0
 

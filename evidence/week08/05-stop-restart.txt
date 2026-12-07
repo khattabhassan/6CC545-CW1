@@ -1,5 +1,5 @@
-commit: cb7d739449b328e0ac6249de0de71f074aae98c7
-date:   2026-12-07T13:34:06Z (UTC)
+commit: bbd393012c43f693e6aceb4a93564ee9870c37d5
+date:   2026-12-07T13:43:21Z (UTC)
 cwd:    submission root
 
 # Stop node-b while A and C keep running
@@ -8,28 +8,28 @@ $ docker compose stop node-b
  Container cw2-lab-node-b-1 Stopped 
 [exit 0]
 
-$ docker compose ps --format table {{.Service}}\t{{.State}}\t{{.Health}}
-SERVICE   STATE     <no value>
-node-a    running   healthy
-node-c    running   healthy
+$ docker compose ps --format table {{.Service}}\t{{.State}}\t{{.Status}}
+SERVICE   STATE     STATUS
+node-a    running   Up 3 seconds (health: starting)
+node-c    running   Up 19 seconds (healthy)
 [exit 0]
 
 # A and C are still locally healthy (health does not depend on peers):
 $ curl http://127.0.0.1:8081/healthz
 {"node_id":"node-a","status":"ok"}
 
-[HTTP 200 in 0.011784s]
+[HTTP 200 in 0.014407s]
 
 $ curl http://127.0.0.1:8083/healthz
 {"node_id":"node-c","status":"ok"}
 
-[HTTP 200 in 0.022537s]
+[HTTP 200 in 0.005149s]
 
 # Bounded failure of a remote call to the stopped peer (NODE_TIMEOUT=2s):
 $ curl http://127.0.0.1:8081/v1/remote-files?peer_id=node-b
-curl: (52) Empty reply from server
+{"error":"peer_timeout"}
 
-[HTTP 000 in 4.014273s]
+[HTTP 504 in 2.006933s]
 
 # Start node-b again and retry:
 $ docker compose start node-b
@@ -38,31 +38,31 @@ $ docker compose start node-b
 [exit 0]
 
 $ curl http://127.0.0.1:8081/v1/remote-files?peer_id=node-b
-curl: (52) Empty reply from server
+{"node_id":"node-b","files":[]}
 
-[HTTP 000 in 4.013212s]
+[HTTP 200 in 0.008416s]
 
 # node-b shutdown/startup log (SIGTERM handled, bounded stop):
-node-b-1  | 2026/12/07 13:33:31 node=node-b storage recovered=0 temps_removed=0 skipped=0
-node-b-1  | 2026/12/07 13:33:31 node=node-b http=[::]:8080 ready (loopback teaching service; no authentication)
-node-b-1  | 2026/12/07 13:33:56 event node=node-b source=peer kind=peer.file.added id=node-a-1 origin=node-a name=week08.txt
-node-b-1  | 2026/12/07 13:34:15 node=node-b storage recovered=0 temps_removed=0 skipped=0
-node-b-1  | 2026/12/07 13:34:15 node=node-b http=[::]:8080 ready (loopback teaching service; no authentication)
+node-b-1  | 2026/12/07 13:43:04 node=node-b storage recovered=0 temps_removed=0 skipped=0
+node-b-1  | 2026/12/07 13:43:04 node=node-b http=[::]:8080 ready (loopback teaching service; no authentication)
+node-b-1  | 2026/12/07 13:43:17 event node=node-b source=peer kind=peer.file.added id=node-a-1 origin=node-a name=week08.txt
+node-b-1  | 2026/12/07 13:43:26 node=node-b storage recovered=0 temps_removed=0 skipped=0
+node-b-1  | 2026/12/07 13:43:26 node=node-b http=[::]:8080 ready (loopback teaching service; no authentication)
 
 # Clean stop of the deployment (volumes kept):
 $ docker compose down
+ Container cw2-lab-node-a-1 Stopping 
  Container cw2-lab-node-b-1 Stopping 
  Container cw2-lab-node-c-1 Stopping 
- Container cw2-lab-node-a-1 Stopping 
  Container cw2-lab-node-b-1 Stopped 
  Container cw2-lab-node-b-1 Removing 
  Container cw2-lab-node-b-1 Removed 
- Container cw2-lab-node-c-1 Stopped 
- Container cw2-lab-node-c-1 Removing 
- Container cw2-lab-node-c-1 Removed 
  Container cw2-lab-node-a-1 Stopped 
  Container cw2-lab-node-a-1 Removing 
  Container cw2-lab-node-a-1 Removed 
+ Container cw2-lab-node-c-1 Stopped 
+ Container cw2-lab-node-c-1 Removing 
+ Container cw2-lab-node-c-1 Removed 
  Network cw2-lab_peers Removing 
  Network cw2-lab_peers Removed 
 [exit 0]

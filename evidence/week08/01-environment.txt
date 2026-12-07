@@ -1,5 +1,5 @@
-commit: cb7d739449b328e0ac6249de0de71f074aae98c7
-date:   2026-12-07T13:32:12Z (UTC)
+commit: bbd393012c43f693e6aceb4a93564ee9870c37d5
+date:   2026-12-07T13:41:29Z (UTC)
 cwd:    submission root
 
 $ docker version --format client {{.Client.Version}} / server {{.Server.Version}} ({{.Server.Os}}/{{.Server.Arch}})

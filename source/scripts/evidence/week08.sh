@@ -43,9 +43,10 @@ docker compose down -v >/dev/null 2>&1
   curlv "http://127.0.0.1:8081/v1/peers"
   curlv "http://127.0.0.1:8081/v1/remote-files?peer_id=node-b"
   echo "# Persistence and isolation. Write a synthetic file to A through the application:"
-  printf 'week08 synthetic file from node-a\n' > /tmp/w8.txt
-  SUM=$(sha256sum /tmp/w8.txt | cut -d' ' -f1); echo "sha256 = $SUM"
-  curlv -X PUT --data-binary @/tmp/w8.txt -H "X-Content-SHA256: $SUM" http://127.0.0.1:8081/v1/files/week08.txt
+  printf 'week08 synthetic file from node-a\n' > .w8-upload.tmp
+  SUM=$(sha256sum .w8-upload.tmp | cut -d' ' -f1); echo "sha256 = $SUM"
+  curlv -X PUT --data-binary @.w8-upload.tmp -H "X-Content-SHA256: $SUM" http://127.0.0.1:8081/v1/files/week08.txt
+  rm -f .w8-upload.tmp
   echo "# A lists it; B and C do not (separate volumes, no synchronisation yet):"
   for p in 8081 8082 8083; do curlv http://127.0.0.1:$p/v1/files; done
   echo "# gRPC from B's point of view: node-b asks node-a by service name"

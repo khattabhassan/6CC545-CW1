@@ -1,42 +1,28 @@
-commit: cb7d739449b328e0ac6249de0de71f074aae98c7
-date:   2026-12-07T13:32:14Z (UTC)
+commit: bbd393012c43f693e6aceb4a93564ee9870c37d5
+date:   2026-12-07T13:41:32Z (UTC)
 #13 [test 1/1] RUN go version && CGO_ENABLED=1 go test -race ./... -count=1 -timeout 120s
 #13 0.270 go version go1.27.3 linux/amd64
-#13 24.03 ok  	example.edu/6cc545/cw1/examples/firstfunction	1.017s
-#13 25.67 --- FAIL: TestRestartRecoversCatalogue (1.06s)
-#13 25.67 FAIL
-#13 25.67 FAIL	example.edu/6cc545/cw1/internal/app	1.683s
-#13 25.67 ok  	example.edu/6cc545/cw1/internal/config	1.034s
-#13 25.67 ok  	example.edu/6cc545/cw1/internal/events	1.231s
-#13 25.67 ok  	example.edu/6cc545/cw1/internal/httpapi	1.059s
-#13 25.67 ok  	example.edu/6cc545/cw1/internal/ipc	1.496s
-#13 25.67 ok  	example.edu/6cc545/cw1/internal/model	1.033s
-#13 25.67 ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.078s
-#13 25.67 ok  	example.edu/6cc545/cw1/internal/state	1.039s
-#13 25.67 ok  	example.edu/6cc545/cw1/internal/storage	1.536s
-#13 25.67 FAIL
-#13 ERROR: process "/bin/sh -c go version && CGO_ENABLED=1 go test -race ./... -count=1 -timeout 120s" did not complete successfully: exit code: 1
- > [test 1/1] RUN go version && CGO_ENABLED=1 go test -race ./... -count=1 -timeout 120s:
-  26 | >>> RUN go version && CGO_ENABLED=1 go test -race ./... -count=1 -timeout 120s
-ERROR: failed to build: failed to solve: process "/bin/sh -c go version && CGO_ENABLED=1 go test -race ./... -count=1 -timeout 120s" did not complete successfully: exit code: 1
-[exit 1]
+#13 22.79 ok  	example.edu/6cc545/cw1/examples/firstfunction	1.015s
+#13 24.19 ok  	example.edu/6cc545/cw1/internal/app	1.664s
+#13 24.19 ok  	example.edu/6cc545/cw1/internal/config	1.032s
+#13 24.19 ok  	example.edu/6cc545/cw1/internal/events	1.224s
+#13 24.19 ok  	example.edu/6cc545/cw1/internal/httpapi	1.051s
+#13 24.19 ok  	example.edu/6cc545/cw1/internal/ipc	1.488s
+#13 24.19 ok  	example.edu/6cc545/cw1/internal/model	1.027s
+#13 24.19 ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.064s
+#13 24.19 ok  	example.edu/6cc545/cw1/internal/state	1.036s
+#13 24.19 ok  	example.edu/6cc545/cw1/internal/storage	1.478s
+[exit 0]
 #13 [acceptance 1/1] RUN go version && CGO_ENABLED=1 go test -race -tags acceptance ./... -count=1 -timeout 180s
-#13 0.194 go version go1.27.3 linux/amd64
-#13 25.20 ok  	example.edu/6cc545/cw1/examples/firstfunction	1.015s
-#13 26.81 --- FAIL: TestFailedReplacementKeepsOldVersionThroughRoute (1.03s)
-#13 26.81 FAIL
-#13 26.81 FAIL	example.edu/6cc545/cw1/internal/app	1.689s
-#13 26.81 ok  	example.edu/6cc545/cw1/internal/config	1.033s
-#13 26.81 ok  	example.edu/6cc545/cw1/internal/events	1.237s
-#13 26.81 ok  	example.edu/6cc545/cw1/internal/httpapi	1.061s
-#13 26.81 ok  	example.edu/6cc545/cw1/internal/ipc	1.495s
-#13 26.81 ok  	example.edu/6cc545/cw1/internal/model	1.032s
-#13 26.81 ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.074s
-#13 26.81 ok  	example.edu/6cc545/cw1/internal/state	1.038s
-#13 26.81 ok  	example.edu/6cc545/cw1/internal/storage	1.628s
-#13 26.81 FAIL
-#13 ERROR: process "/bin/sh -c go version && CGO_ENABLED=1 go test -race -tags acceptance ./... -count=1 -timeout 180s" did not complete successfully: exit code: 1
- > [acceptance 1/1] RUN go version && CGO_ENABLED=1 go test -race -tags acceptance ./... -count=1 -timeout 180s:
-  30 | >>> RUN go version && CGO_ENABLED=1 go test -race -tags acceptance ./... -count=1 -timeout 180s
-ERROR: failed to build: failed to solve: process "/bin/sh -c go version && CGO_ENABLED=1 go test -race -tags acceptance ./... -count=1 -timeout 180s" did not complete successfully: exit code: 1
-[exit 1]
+#13 0.209 go version go1.27.3 linux/amd64
+#13 26.98 ok  	example.edu/6cc545/cw1/examples/firstfunction	1.018s
+#13 28.70 ok  	example.edu/6cc545/cw1/internal/app	1.705s
+#13 28.70 ok  	example.edu/6cc545/cw1/internal/config	1.042s
+#13 28.70 ok  	example.edu/6cc545/cw1/internal/events	1.248s
+#13 28.70 ok  	example.edu/6cc545/cw1/internal/httpapi	1.065s
+#13 28.70 ok  	example.edu/6cc545/cw1/internal/ipc	1.502s
+#13 28.70 ok  	example.edu/6cc545/cw1/internal/model	1.035s
+#13 28.70 ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.088s
+#13 28.70 ok  	example.edu/6cc545/cw1/internal/state	1.045s
+#13 28.70 ok  	example.edu/6cc545/cw1/internal/storage	1.643s
+[exit 0]
