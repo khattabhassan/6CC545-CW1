@@ -3,8 +3,9 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -82,10 +83,22 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	}
 }
 
+// registerFile uploads content through the Week 7 route (PUT with the
+// expected digest). Since Week 7, file.added follows this verified commit.
 func registerFile(t *testing.T, httpAddr, name string) int {
 	t.Helper()
-	body := fmt.Sprintf(`{"name":%q,"size":1,"sha256":%q,"modified_unix":0}`, name, strings.Repeat("a", 64))
-	r, err := http.Post("http://"+httpAddr+"/v1/files", "application/json", bytes.NewBufferString(body))
+	return uploadFile(t, httpAddr, name, []byte("content of "+name), "")
+}
+
+func uploadFile(t *testing.T, httpAddr, name string, body []byte, claimedSHA string) int {
+	t.Helper()
+	if claimedSHA == "" {
+		sum := sha256.Sum256(body)
+		claimedSHA = hex.EncodeToString(sum[:])
+	}
+	req, _ := http.NewRequest(http.MethodPut, "http://"+httpAddr+"/v1/files/"+name, bytes.NewReader(body))
+	req.Header.Set("X-Content-SHA256", claimedSHA)
+	r, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,12 +140,12 @@ func TestEventsTwoNodesThroughApplication(t *testing.T) {
 	if sb.Counted != 0 || sb.ForwardSent != 0 || eventStats(t, a.HTTP).InboundAccepted != 0 {
 		t.Fatalf("rebroadcast detected: B=%+v", sb)
 	}
-	// A duplicate registration is rejected and publishes nothing.
-	if code := registerFile(t, a.HTTP, "report.txt"); code != http.StatusConflict {
-		t.Fatalf("duplicate: %d", code)
+	// A rejected upload (digest mismatch) publishes nothing.
+	if code := uploadFile(t, a.HTTP, "report.txt", []byte("tampered"), strings.Repeat("0", 64)); code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad digest: %d", code)
 	}
 	if eventStats(t, a.HTTP).Bus.Published != 1 {
-		t.Fatal("rejected registration published an event")
+		t.Fatal("rejected upload published an event")
 	}
 }
 

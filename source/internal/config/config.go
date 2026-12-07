@@ -22,7 +22,14 @@ type Config struct {
 	Timeout time.Duration
 	// Week 6: TCP addresses of peers that receive this node's file.added events.
 	EventPeers []string
+	// Week 7: storage. DataDir is owned by exactly one node process.
+	DataDir      string
+	MaxFileBytes int64
+	ImportDir    string
 }
+
+// DefaultMaxFileBytes bounds one stored file (8 MiB).
+const DefaultMaxFileBytes = 8 << 20
 
 // Parse is provided infrastructure; students implement Validate.
 func Parse(args []string, out io.Writer) (Config, error) {
@@ -34,7 +41,10 @@ func Parse(args []string, out io.Writer) (Config, error) {
 	f.StringVar(&c.TCP, "tcp", "", "Week 4: TCP address; empty disables")
 	f.StringVar(&c.UDP, "udp", "", "Week 4: UDP address; empty disables")
 	f.StringVar(&c.GRPC, "grpc", "", "Week 5: gRPC address; empty disables")
-	f.StringVar(&c.Seed, "seed", "", "Week 3: synthetic metadata JSON file")
+	f.StringVar(&c.Seed, "seed", "", "Week 3 metadata-only seed; replaced in Week 7 by -import-dir")
+	f.StringVar(&c.DataDir, "data-dir", "", "Week 7: node-owned data directory (empty = ephemeral temp dir)")
+	f.Int64Var(&c.MaxFileBytes, "max-file-bytes", DefaultMaxFileBytes, "Week 7: maximum size of one stored file")
+	f.StringVar(&c.ImportDir, "import-dir", "", "Week 7: import regular files from this directory at startup (verified)")
 	f.DurationVar(&c.Timeout, "timeout", 2*time.Second, "network operation timeout")
 	eventPeers := f.String("event-peers", "", "Week 6: comma-separated peer TCP addresses for event notifications")
 	if err := f.Parse(args); err != nil {
@@ -82,6 +92,13 @@ func (c Config) Validate() error {
 			return fmt.Errorf("invalid %s address %q: leave empty or use a loopback host:port", o.name, o.value)
 		}
 	}
+	if c.Seed != "" {
+		return fmt.Errorf("-seed (metadata without content) was replaced in Week 7 by -import-dir")
+	}
+	// 0 means "use DefaultMaxFileBytes" (see EffectiveMaxFileBytes).
+	if c.MaxFileBytes < 0 || c.MaxFileBytes > 1<<30 {
+		return fmt.Errorf("invalid max-file-bytes %d: 1..1073741824", c.MaxFileBytes)
+	}
 	if len(c.EventPeers) > 8 {
 		return fmt.Errorf("too many event peers: at most 8")
 	}
@@ -102,4 +119,12 @@ func SplitList(s string) []string {
 		}
 	}
 	return out
+}
+
+// EffectiveMaxFileBytes applies the default when MaxFileBytes is unset.
+func (c Config) EffectiveMaxFileBytes() int64 {
+	if c.MaxFileBytes == 0 {
+		return DefaultMaxFileBytes
+	}
+	return c.MaxFileBytes
 }

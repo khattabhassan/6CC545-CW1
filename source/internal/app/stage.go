@@ -2,65 +2,33 @@ package app
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	pb "example.edu/6cc545/cw1/api/files/v1"
 	"example.edu/6cc545/cw1/internal/config"
 	"example.edu/6cc545/cw1/internal/events"
 	"example.edu/6cc545/cw1/internal/httpapi"
 	"example.edu/6cc545/cw1/internal/ipc"
-	"example.edu/6cc545/cw1/internal/model"
 	"example.edu/6cc545/cw1/internal/rpcfiles"
 	"example.edu/6cc545/cw1/internal/state"
+	"example.edu/6cc545/cw1/internal/storage"
 	"google.golang.org/grpc"
 	"io"
 	"log"
 	"net"
 	"net/http"
-	"os"
 	"sync"
 	"time"
 )
 
-func loadSeed(c *state.Catalog, path string) error {
-	if path == "" {
-		return nil
-	}
-	f, e := os.Open(path)
-	if e != nil {
-		return e
-	}
-	defer f.Close()
-	b, e := io.ReadAll(io.LimitReader(f, 65537))
-	if e != nil {
-		return e
-	}
-	if len(b) > 65536 {
-		return errors.New("seed exceeds 64 KiB")
-	}
-	var data []model.FileMetadata
-	if e = json.Unmarshal(b, &data); e != nil {
-		return e
-	}
-	return c.Replace(data)
-}
-func base(c config.Config, mux *http.ServeMux, hub *eventHub) (*state.Registry, *state.Catalog, error) {
+func base(c config.Config, mux *http.ServeMux, hub *eventHub, store *storage.Store) *state.Registry {
 	reg := state.NewRegistry()
-	cat := state.NewCatalog()
-	if e := loadSeed(cat, c.Seed); e != nil {
-		return nil, nil, e
-	}
 	mux.HandleFunc("/v1/status", httpapi.StatusResource(state.NewStatus()))
 	mux.HandleFunc("/v1/peers", httpapi.Peers(reg))
-	// Week 6 adapter: a successful metadata registration publishes file.added.
-	mux.HandleFunc("/v1/files", httpapi.FilesWithRegistration(cat, func(f model.FileMetadata) any {
-		e, d, err := hub.Publish(TopicFileAdded, f.Name)
-		out := map[string]any{"id": e.ID, "kind": e.Kind, "delivered": d.Delivered, "dropped": d.Dropped,
-			"note": "metadata event; not proof that file content exists"}
-		if err != nil {
-			out["error"] = err.Error()
-		}
-		return out
+	// Week 7: one store serves the listing, uploads and downloads. The Week 6
+	// metadata-only registration is gone: file.added now follows a verified
+	// content commit (publishCommitted).
+	mux.HandleFunc("/v1/files", httpapi.FileList(store))
+	mux.HandleFunc("/v1/files/{name}", httpapi.FileContent(store, func(m storage.Metadata) any {
+		return publishCommitted(hub, m)
 	}))
 	mux.HandleFunc("/v1/events", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -70,7 +38,19 @@ func base(c config.Config, mux *http.ServeMux, hub *eventHub) (*state.Registry, 
 		}
 		httpapi.WriteJSON(w, 200, hub.Stats())
 	})
-	return reg, cat, nil
+	return reg
+}
+
+// publishCommitted runs AFTER Store.Put succeeded. A dropped or failed
+// notification is reported, but the committed file is kept: reconciliation
+// repairs missed notifications.
+func publishCommitted(hub *eventHub, m storage.Metadata) map[string]any {
+	e, d, err := hub.Publish(TopicFileAdded, m.Name)
+	out := map[string]any{"id": e.ID, "kind": e.Kind, "delivered": d.Delivered, "dropped": d.Dropped}
+	if err != nil {
+		out["error"] = err.Error()
+	}
+	return out
 }
 
 // sendEventTCP adapts the CW1 TCP request/ack transport to events.Forward.
@@ -152,23 +132,32 @@ func wireIPC(ctx context.Context, c config.Config, mux *http.ServeMux, hub *even
 
 func CheckStage(c config.Config) error { return nil }
 func Wire(ctx context.Context, c config.Config, mux *http.ServeMux) (func(), error) {
-	// The ONE event bus of this node, created before any handler can publish.
+	// The ONE store and the ONE event bus of this node, created before any
+	// handler can use them.
+	store, storeCleanup, e := openStore(c)
+	if e != nil {
+		return nil, e
+	}
 	hub, e := newEventHub(ctx, c.ID, c.EventPeers, sendEventTCP(c.ID, c.Timeout))
 	if e != nil {
+		storeCleanup()
 		return nil, e
 	}
-	reg, cat, e := base(c, mux, hub)
-	if e != nil {
+	if e = importDir(ctx, store, c.ImportDir, func(m storage.Metadata) { publishCommitted(hub, m) }); e != nil {
 		hub.Stop()
+		storeCleanup()
 		return nil, e
 	}
+	reg := base(c, mux, hub, store)
 	ipcStop, e := wireIPC(ctx, c, mux, hub)
 	if e != nil {
 		hub.Stop()
+		storeCleanup()
 		return nil, e
 	}
-	// Shutdown order: transports first (no new inbound events), then the bus.
-	stopIPC := func() { ipcStop(); hub.Stop() }
+	// Shutdown order: transports first (no new inbound events), then the bus,
+	// then storage cleanup (only removes an ephemeral directory).
+	stopIPC := func() { ipcStop(); hub.Stop(); storeCleanup() }
 	mux.HandleFunc("/v1/remote-files", httpapi.RemoteFiles(reg, c.ID, c.Timeout))
 	if c.GRPC == "" {
 		return stopIPC, nil
@@ -179,7 +168,7 @@ func Wire(ctx context.Context, c config.Config, mux *http.ServeMux) (func(), err
 		return nil, e
 	}
 	s := grpc.NewServer(grpc.MaxRecvMsgSize(4096), grpc.MaxSendMsgSize(65536))
-	pb.RegisterFileServiceServer(s, &rpcfiles.Service{NodeID: c.ID, Catalog: cat})
+	pb.RegisterFileServiceServer(s, &rpcfiles.Service{NodeID: c.ID, Catalog: storeCatalog{store}})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

@@ -96,3 +96,44 @@ exists); the TCP transport is plaintext (closed loopback lab only).
 
 Sources: Go memory model (https://go.dev/ref/mem); Go blog "Pipelines and
 cancellation".
+
+## Entry 3: Week 7, verified storage
+
+Date: 2026-12-07. Week and task: Week 7, tasks 7.1-7.7.
+
+Starting commit: tag `week06`. Resulting commit: see `evidence/week07/README.md`.
+
+Invariant written before implementation (Task 7.1): see
+`docs/api-and-protocols.md#storage-invariant-task-71` and the package comment
+of `internal/storage/store.go`.
+
+Goal: one authoritative store per node; uploads verified by exact size and
+SHA-256 before an atomic commit; `file.added` only after the commit; REST and
+gRPC listing the same committed data.
+
+Files or components changed: `internal/storage/store.go` (the TODOs:
+ValidateName, Put, Open, Snapshot, plus Recover), `store_extra_test.go`;
+`internal/httpapi/storage.go` (PUT/GET `/v1/files/{name}`, GET `/v1/files`);
+`internal/app/files.go` (store creation, gRPC catalogue adapter, `-import-dir`);
+`internal/app/stage.go` (wiring; the Week 6 metadata-only POST is removed);
+`internal/config/config.go` (`-data-dir`, `-max-file-bytes`, `-import-dir`;
+`-seed` now gives a clear error); run scripts updated.
+
+Decision and reason: one coarse RWMutex held only for the commit (rename plus
+map) and for copying a read. Streaming and hashing happen outside the lock.
+`Open` returns an in-memory copy, which keeps reads coherent and lets rename
+succeed on Windows, where an open handle can block replacement. The CW1
+catalogue (`state.Catalog`) is no longer used by the node: a second mutable list
+could disagree with the stored bytes.
+
+Problem encountered: the Week 6 integration tests failed with 405 after the
+change, because they used the removed metadata POST. Diagnosis: expected; Week 7
+moves `file.added` to the storage commit. Change made: the tests now upload real
+content and also check that a rejected upload publishes nothing.
+
+Tests and results: see `evidence/week07/`.
+
+Remaining limitation: the race detector is not available on this Windows
+machine (the run is repeated in Docker in Week 8). Atomic visibility is tested
+on Windows here and on Linux in the Week 8 containers. The mutex does not
+protect a directory shared by two processes.

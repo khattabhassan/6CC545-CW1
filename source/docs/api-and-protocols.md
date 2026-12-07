@@ -101,3 +101,75 @@ Returns the bus counters (`published`, `delivered`, `dropped`, `subscribers`),
 the counter consumer's total, the forwarder's `forward_sent` and
 `forward_dropped`, inbound `accepted` and `duplicates_ignored`, and the last 32
 structured log lines. It contains metadata only.
+
+## Week 7: verified file storage
+
+### Routes (plaintext loopback until Week 9)
+
+| Method and path | Request | Success | Errors |
+|---|---|---|---|
+| `GET /v1/files` | none | 200, JSON list `{name,size,sha256,modified_unix}` sorted by name (the same data as gRPC `ListFiles`) | none |
+| `PUT /v1/files/{name}` | body = content; `Content-Length` = expected size; `X-Content-SHA256` = expected digest (64 hex) | 201 `{"file":{...},"event":{id,kind,delivered,dropped}}` | 400 `invalid_name` / `invalid_size_or_digest` / `missing_X-Content-SHA256`, 411 no length, 413 `too_large`, 422 `integrity_mismatch`, 408 `cancelled` |
+| `GET /v1/files/{name}` | none | 200, exact bytes; headers `Content-Length`, `X-Content-SHA256` | 400 `invalid_name`, 404 `not_found`, 422 if the on-disk bytes no longer match |
+
+Name rule (`storage.ValidateName`, applied by Put, Open and Recover): 1-128
+ASCII characters from `A-Z a-z 0-9 . _ -`, starting with a letter or digit; no
+`..`, no trailing dot, no Windows device names (`CON`, `NUL`, `COM1`, ...). The
+file name is **not** part of the hash. The hash authenticates content only. Who
+may bind a name to content is decided by authorisation (Week 9 writer role) and,
+between nodes, by the authenticated version record (Week 10).
+
+### Storage invariant (Task 7.1)
+
+1. A successful `Open` returns the bytes and metadata of exactly one committed version.
+2. Incomplete or unverified writes are never visible under a final name and never listed.
+3. A failed `Put` (bad claim, short, extra or corrupt body, reader error,
+   cancellation) leaves the previous committed version unchanged and no
+   temporary file behind.
+4. Each storage root is owned by exactly one node process.
+
+**Store owns:** the root directory, the metadata map, the RWMutex and the
+cleanup of `.tmp-*` files. **Caller owns:** the request context, the source
+reader (Put never closes it; `net/http` closes the request body) and the
+`io.ReadCloser` returned by `Open`, which the caller must close.
+
+**Lock scope:** streaming, hashing and fsync of the temp file run without the
+lock, so a slow upload never blocks readers. Only rename plus map update takes
+the write lock. `Open` takes the read lock while it copies the committed bytes
+(at most `max-file-bytes`) into memory. The returned reader therefore does not
+depend on later writes, and no file handle stays open (which would block
+rename on Windows). Cost: one memory copy per read, and writers wait for any
+in-progress read copy. That is acceptable for small teaching files.
+
+**Temp files:** `os.CreateTemp(root, ".tmp-*")` in the same directory as the
+final name, so rename never crosses filesystems. Every error path closes and
+removes the temp file (deferred until `committed=true`). `Recover` removes
+leftovers after a crash.
+
+**Event timing:** `file.added` is published by the HTTP adapter only after
+`Put` returned success. If the notification is dropped, the response reports
+`dropped`, but the committed file stays. Reconciliation (Week 10) repairs the
+missed notification.
+
+**Cancellation boundary:** `Put` checks `ctx` between 32 KiB reads, but a
+generic `io.Reader` can block inside `Read` without seeing `ctx`. The HTTP
+server's request body is cancellation-aware, and network adapters must set
+read deadlines. Checking `ctx.Err()` alone cannot interrupt a blocked read.
+
+### Restart behaviour (implemented in Week 8, `Store.Recover`)
+
+The files in the root are the only content state. No separate content index
+exists that could disagree with them after a crash. At startup, before
+readiness, `Recover`:
+
+* removes `.tmp-*` leftovers;
+* re-hashes every regular file with a valid name;
+* skips symlinks (never followed), directories, unsafe names and oversize files.
+
+A crash between temp write and rename loses only the uncommitted upload; the
+old version is intact. Durability: the temp file is fsynced before rename and
+the directory is fsynced after it (best effort; Windows cannot fsync a
+directory). Rename is not proof of power-loss durability on every filesystem.
+Atomic visibility is designed for Linux (the Docker deployment), where rename
+within one directory is atomic. On Windows Go uses `MoveFileEx` with replace,
+and the concurrent tests also pass there.
