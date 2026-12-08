@@ -2,6 +2,7 @@
 
 | Path | Content |
 |---|---|
+| `VIVA-VIDEO.md` | link to the recorded viva video (demo and code walkthrough) |
 | `source/` | the single Go module: CW1 foundation plus Weeks 6-10, with tests, docs and scripts |
 | `Dockerfile`, `compose.yaml`, `compose.secure.yaml`, `.env.example`, `.dockerignore` | deployment (plaintext lab and secure final deployment) |
 | `RUNBOOK.md` | build, test, run and evidence-reproduction steps |
