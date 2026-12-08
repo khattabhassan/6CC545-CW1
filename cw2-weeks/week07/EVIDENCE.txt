@@ -1,0 +1,122 @@
+CW2 week07 snapshot, run end to end. Repository HEAD when run: feed689115eb805d09aa78de941ffaaa5f8d6586
+Source of this folder: Tag week07, commit 667332c02f05ea1233c4d06ec6869dc0c9b6a289: the whole repository at that weekly checkpoint, without evidence/ (that is ../../evidence/week07/).
+date: 2026-12-08T08:58:44Z (UTC); host go version go1.27.1 windows/amd64
+
+# 1. Build, vet and every test on this host (Windows; -race needs gcc, see 2)
+$ go build ./...
+[exit 0]
+
+$ go vet ./...
+[exit 0]
+
+$ go vet -tags acceptance ./...
+[exit 0]
+
+$ sh -c go test -count=1 ./... 2>&1 | grep -v 'no test files'
+ok  	example.edu/6cc545/cw1/examples/firstfunction	0.088s
+ok  	example.edu/6cc545/cw1/internal/app	0.881s
+ok  	example.edu/6cc545/cw1/internal/config	0.236s
+ok  	example.edu/6cc545/cw1/internal/events	0.325s
+ok  	example.edu/6cc545/cw1/internal/httpapi	0.308s
+ok  	example.edu/6cc545/cw1/internal/ipc	0.668s
+ok  	example.edu/6cc545/cw1/internal/model	0.265s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	0.341s
+ok  	example.edu/6cc545/cw1/internal/state	0.193s
+ok  	example.edu/6cc545/cw1/internal/storage	1.090s
+[exit 0]
+
+$ sh -c go test -count=1 -tags acceptance ./... 2>&1 | grep -v 'no test files'
+ok  	example.edu/6cc545/cw1/examples/firstfunction	0.088s
+ok  	example.edu/6cc545/cw1/internal/app	0.860s
+ok  	example.edu/6cc545/cw1/internal/config	0.164s
+ok  	example.edu/6cc545/cw1/internal/events	0.390s
+ok  	example.edu/6cc545/cw1/internal/httpapi	0.310s
+ok  	example.edu/6cc545/cw1/internal/ipc	0.661s
+ok  	example.edu/6cc545/cw1/internal/model	0.186s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	0.343s
+ok  	example.edu/6cc545/cw1/internal/state	0.255s
+ok  	example.edu/6cc545/cw1/internal/storage	1.214s
+[exit 0]
+
+# 2. Every test under the race detector, Linux (public.ecr.aws/docker/library/golang:1.27.3-bookworm)
+$ docker run ... go test -race ./... && go test -race -tags acceptance ./...
+go version go1.27.3 linux/amd64
+ok  	example.edu/6cc545/cw1/examples/firstfunction	1.013s
+ok  	example.edu/6cc545/cw1/internal/app	1.567s
+ok  	example.edu/6cc545/cw1/internal/config	1.030s
+ok  	example.edu/6cc545/cw1/internal/events	1.227s
+ok  	example.edu/6cc545/cw1/internal/httpapi	1.053s
+ok  	example.edu/6cc545/cw1/internal/ipc	1.498s
+ok  	example.edu/6cc545/cw1/internal/model	1.027s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.069s
+ok  	example.edu/6cc545/cw1/internal/state	1.034s
+ok  	example.edu/6cc545/cw1/internal/storage	1.459s
+-- with -tags acceptance:
+ok  	example.edu/6cc545/cw1/examples/firstfunction	1.022s
+ok  	example.edu/6cc545/cw1/internal/app	1.537s
+ok  	example.edu/6cc545/cw1/internal/config	1.028s
+ok  	example.edu/6cc545/cw1/internal/events	1.228s
+ok  	example.edu/6cc545/cw1/internal/httpapi	1.046s
+ok  	example.edu/6cc545/cw1/internal/ipc	1.483s
+ok  	example.edu/6cc545/cw1/internal/model	1.026s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.063s
+ok  	example.edu/6cc545/cw1/internal/state	1.029s
+ok  	example.edu/6cc545/cw1/internal/storage	1.506s
+[exit 0]
+
+# 3. The real system runs
+$ bin/node -id node-a -http 127.0.0.1:18081 -data-dir C:/Users/L/AppData/Local/Temp/tmp.OJapL9kzc6/data  (background, log below)
+# Verified upload, exact read-back
+$ curl -X PUT -H 'X-Content-SHA256: c578d88acd5b95aca428bc8b423c3f4df9abd0b4d481c9b340d0124870885b53' --data-binary @in.txt http://127.0.0.1:18081/v1/files/reading.txt
+{"event":{"delivered":2,"dropped":0,"id":"node-a-1","kind":"file.added"},"file":{"name":"reading.txt","size":22,"sha256":"c578d88acd5b95aca428bc8b423c3f4df9abd0b4d481c9b340d0124870885b53","modified_unix":0}}
+
+[HTTP 201]
+
+$ curl -i http://127.0.0.1:18081/v1/files/reading.txt
+HTTP/1.1 200 OK
+Content-Length: 22
+Content-Type: application/octet-stream
+X-Content-Sha256: c578d88acd5b95aca428bc8b423c3f4df9abd0b4d481c9b340d0124870885b53
+X-Content-Type-Options: nosniff
+Date: Tue, 08 Dec 2026 08:59:50 GMT
+
+week07 stored content
+
+[HTTP 200]
+
+# Unsafe name: 400
+$ curl -X PUT -H 'X-Content-SHA256: c578d88acd5b95aca428bc8b423c3f4df9abd0b4d481c9b340d0124870885b53' --data-binary @in.txt http://127.0.0.1:18081/v1/files/..%2Fescape.txt
+{"error":"invalid_name"}
+
+[HTTP 400]
+
+# Bytes that do not match the declared digest: 422, old version kept
+$ curl -X PUT -H 'X-Content-SHA256: <digest of in.txt>' --data-binary @bad.txt .../reading.txt
+{"error":"integrity_mismatch"}
+
+[HTTP 422]
+
+$ curl http://127.0.0.1:18081/v1/files/reading.txt
+week07 stored content
+
+[HTTP 200]
+
+# Restart. Week 7 limit (see evidence/week07/README.md): Store.Recover exists and is tested, but the
+# node calls it at startup only from Week 8. So the bytes stay on disk but are not listed yet;
+# week08/EVIDENCE.txt shows the restart recovery working.
+--- a log ---
+2026/12/08 10:59:49 node=node-a http=127.0.0.1:18081 ready (loopback teaching service; no authentication)
+2026/12/08 10:59:50 event node=node-a source=local kind=file.added id=node-a-1 origin=node-a name=reading.txt
+
+$ bin/node -id node-a -http 127.0.0.1:18081 -data-dir C:/Users/L/AppData/Local/Temp/tmp.OJapL9kzc6/data  (background, log below)
+$ curl http://127.0.0.1:18081/v1/files
+[]
+
+[HTTP 200]
+
+$ ls -A <data-dir>/files   (committed file still on disk, no temporary files)
+reading.txt
+
+--- a log ---
+2026/12/08 10:59:51 node=node-a http=127.0.0.1:18081 ready (loopback teaching service; no authentication)
+

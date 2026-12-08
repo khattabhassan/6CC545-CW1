@@ -1,0 +1,2 @@
+Tag week07, commit 667332c02f05ea1233c4d06ec6869dc0c9b6a289: the whole repository at that weekly checkpoint, without evidence/ (that is ../../evidence/week07/).
+One change: the Week 8 test-helper fix from bbd3930 (source/internal/app/events_integration_test.go, http.DefaultClient.CloseIdleConnections() before shutdown). Without it the test harness can fail with "HTTP shutdown: context deadline exceeded"; this is a test fault, not an application fault or a data race. The application code is unchanged.

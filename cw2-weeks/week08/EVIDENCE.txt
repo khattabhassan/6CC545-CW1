@@ -1,0 +1,276 @@
+CW2 week08 snapshot, run end to end. Repository HEAD when run: feed689115eb805d09aa78de941ffaaa5f8d6586
+Source of this folder: Tag week08, commit 4cbcf0dad2d61279216bceb9c2aba71de7d5f451: the whole repository at that weekly checkpoint, without evidence/ (that is ../../evidence/week08/).
+date: 2026-12-08T08:59:52Z (UTC); host go version go1.27.1 windows/amd64
+
+# 1. Build, vet and every test on this host (Windows; -race needs gcc, see 2)
+$ go build ./...
+[exit 0]
+
+$ go vet ./...
+[exit 0]
+
+$ go vet -tags acceptance ./...
+[exit 0]
+
+$ sh -c go test -count=1 ./... 2>&1 | grep -v 'no test files'
+ok  	example.edu/6cc545/cw1/examples/firstfunction	0.104s
+ok  	example.edu/6cc545/cw1/internal/app	0.949s
+ok  	example.edu/6cc545/cw1/internal/config	0.158s
+ok  	example.edu/6cc545/cw1/internal/events	0.282s
+ok  	example.edu/6cc545/cw1/internal/httpapi	0.225s
+ok  	example.edu/6cc545/cw1/internal/ipc	0.671s
+ok  	example.edu/6cc545/cw1/internal/model	0.106s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	0.256s
+ok  	example.edu/6cc545/cw1/internal/state	0.196s
+ok  	example.edu/6cc545/cw1/internal/storage	1.278s
+[exit 0]
+
+$ sh -c go test -count=1 -tags acceptance ./... 2>&1 | grep -v 'no test files'
+ok  	example.edu/6cc545/cw1/examples/firstfunction	0.111s
+ok  	example.edu/6cc545/cw1/internal/app	0.947s
+ok  	example.edu/6cc545/cw1/internal/config	0.159s
+ok  	example.edu/6cc545/cw1/internal/events	0.296s
+ok  	example.edu/6cc545/cw1/internal/httpapi	0.254s
+ok  	example.edu/6cc545/cw1/internal/ipc	0.667s
+ok  	example.edu/6cc545/cw1/internal/model	0.175s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	0.279s
+ok  	example.edu/6cc545/cw1/internal/state	0.224s
+ok  	example.edu/6cc545/cw1/internal/storage	1.110s
+[exit 0]
+
+# 2. Every test under the race detector, Linux (public.ecr.aws/docker/library/golang:1.27.3-bookworm)
+$ docker run ... go test -race ./... && go test -race -tags acceptance ./...
+go version go1.27.3 linux/amd64
+ok  	example.edu/6cc545/cw1/examples/firstfunction	1.017s
+ok  	example.edu/6cc545/cw1/internal/app	1.684s
+ok  	example.edu/6cc545/cw1/internal/config	1.024s
+ok  	example.edu/6cc545/cw1/internal/events	1.223s
+ok  	example.edu/6cc545/cw1/internal/httpapi	1.045s
+ok  	example.edu/6cc545/cw1/internal/ipc	1.484s
+ok  	example.edu/6cc545/cw1/internal/model	1.028s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.060s
+ok  	example.edu/6cc545/cw1/internal/state	1.031s
+ok  	example.edu/6cc545/cw1/internal/storage	1.476s
+-- with -tags acceptance:
+ok  	example.edu/6cc545/cw1/examples/firstfunction	1.028s
+ok  	example.edu/6cc545/cw1/internal/app	1.664s
+ok  	example.edu/6cc545/cw1/internal/config	1.030s
+ok  	example.edu/6cc545/cw1/internal/events	1.225s
+ok  	example.edu/6cc545/cw1/internal/httpapi	1.053s
+ok  	example.edu/6cc545/cw1/internal/ipc	1.494s
+ok  	example.edu/6cc545/cw1/internal/model	1.027s
+ok  	example.edu/6cc545/cw1/internal/rpcfiles	1.066s
+ok  	example.edu/6cc545/cw1/internal/state	1.034s
+ok  	example.edu/6cc545/cw1/internal/storage	1.469s
+[exit 0]
+
+# 3. The real system runs
+$ docker compose up --build -d
+ Image cw2-lab-node-a Building 
+ Image cw2-lab-node-b Building 
+ Image cw2-lab-node-c Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 2.20kB done
+#1 DONE 0.0s
+
+#2 [node-a internal] load build definition from Dockerfile
+#2 transferring dockerfile: 1.99kB 0.0s done
+#2 DONE 0.0s
+
+#3 [node-a internal] load metadata for public.ecr.aws/docker/library/debian:bookworm-slim
+#3 ...
+
+#4 [node-a internal] load metadata for public.ecr.aws/docker/library/golang:1.27.3-bookworm
+#4 DONE 0.8s
+
+#3 [node-a internal] load metadata for public.ecr.aws/docker/library/debian:bookworm-slim
+#3 DONE 2.4s
+
+#5 [node-a internal] load .dockerignore
+#5 transferring context: 123B 0.0s done
+#5 DONE 0.0s
+
+#6 [node-a runtime 1/5] FROM public.ecr.aws/docker/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+#6 resolve public.ecr.aws/docker/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e 0.0s done
+#6 DONE 0.0s
+
+#7 [node-c build 1/8] FROM public.ecr.aws/docker/library/golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0
+#7 resolve public.ecr.aws/docker/library/golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0 0.0s done
+#7 DONE 0.0s
+
+#8 [node-b internal] load build context
+#8 transferring context: 7.28kB 0.0s done
+#8 DONE 0.0s
+
+#9 [node-a build 4/8] RUN go mod download
+#9 CACHED
+
+#10 [node-a runtime 3/5] COPY --from=build /out/node /app/node
+#10 CACHED
+
+#11 [node-a runtime 2/5] RUN mkdir -p /app /data && chown -R 65532:65532 /app /data
+#11 CACHED
+
+#12 [node-a build 5/8] COPY source/ ./
+#12 CACHED
+
+#13 [node-a build 6/8] RUN test -f api/files/v1/files.pb.go && test -f api/files/v1/files_grpc.pb.go
+#13 CACHED
+
+#14 [node-a build 2/8] WORKDIR /src
+#14 CACHED
+
+#15 [node-a build 8/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/probe ./cmd/probe
+#15 CACHED
+
+#16 [node-a runtime 4/5] COPY --from=build /out/probe /app/probe
+#16 CACHED
+
+#17 [node-a build 3/8] COPY source/go.mod source/go.sum ./
+#17 CACHED
+
+#18 [node-a build 7/8] RUN CGO_ENABLED=0 go build -trimpath -o /out/node ./cmd/node
+#18 CACHED
+
+#19 [node-a runtime 5/5] WORKDIR /app
+#19 CACHED
+
+#20 [node-b] exporting to image
+#20 exporting layers done
+#20 exporting manifest sha256:f29a1b293007335353a015e594a6ea3ab24e63b86f8fc5416cbc0de8038a3f32 done
+#20 exporting config sha256:65f2579a835ff5b3c3012cf7b577ebdb03697ff0d3b0b92e167b95efce513408 done
+#20 ...
+
+#21 [node-a] exporting to image
+#21 exporting layers done
+#21 exporting manifest sha256:adc4e6d7937b267e8f97aaf5b00bcf8002c5eee7696aa6b17095ccbace6305f6 done
+#21 exporting config sha256:a4f80d1fe8cf576423c8ce2811c2af86943c36691c52b1baea950895cd5690b7 done
+#21 exporting attestation manifest sha256:4489b2e923078cdc020124d2b29a87531d3bb7cad2caa0201ea6bd2136ec2cf2 0.0s done
+#21 exporting manifest list sha256:f51bfb263456044115ecdc80d34257a99f1b5e89f81f07a7c47a5efbfcedfbed 0.0s done
+#21 naming to docker.io/library/cw2-lab-node-a:latest done
+#21 unpacking to docker.io/library/cw2-lab-node-a:latest done
+#21 DONE 0.1s
+
+#20 [node-b] exporting to image
+#20 exporting attestation manifest sha256:aa9b101dbe22b651bac199d8c02cf8c854fbb3bbf81d43a20cbebf7a12726215 0.0s done
+#20 exporting manifest list sha256:5decdddf25d5723cc61a95626c1851a40ddc0914da330e94084e362584d26614 0.0s done
+#20 naming to docker.io/library/cw2-lab-node-b:latest done
+#20 unpacking to docker.io/library/cw2-lab-node-b:latest done
+#20 DONE 0.1s
+
+#22 [node-c] exporting to image
+#22 exporting layers done
+#22 exporting manifest sha256:35160606bf0406fa316afe4a81ab395b5910beeab540fc33fe2e65f307e335f9 done
+#22 exporting config sha256:987671dbbd5572cea52dff769248af0cee72ad988cdb1dece81c79e1dca4048d done
+#22 exporting attestation manifest sha256:1c853984c894f7d8d308b7374c369b5a457ee45f298d1fd5fee927fd70709371 0.0s done
+#22 exporting manifest list sha256:df4f051db4f30089715961a5133d80ba7d554097265917e236b419825a41afdc 0.0s done
+#22 naming to docker.io/library/cw2-lab-node-c:latest done
+#22 unpacking to docker.io/library/cw2-lab-node-c:latest done
+#22 DONE 0.1s
+
+#23 [node-c] resolving provenance for metadata file
+#23 DONE 0.1s
+
+#24 [node-b] resolving provenance for metadata file
+#24 DONE 0.1s
+
+#25 [node-a] resolving provenance for metadata file
+#25 DONE 0.0s
+ Image cw2-lab-node-c Built 
+ Image cw2-lab-node-a Built 
+ Image cw2-lab-node-b Built 
+ Network cw2-lab_peers Creating 
+ Volume cw2-lab_data-a Creating 
+ Volume cw2-lab_data-b Creating 
+ Volume cw2-lab_data-c Creating 
+ Volume cw2-lab_data-a Created 
+ Volume cw2-lab_data-b Created 
+ Volume cw2-lab_data-c Created 
+ Network cw2-lab_peers Created 
+ Container cw2-lab-node-c-1 Creating 
+ Container cw2-lab-node-b-1 Creating 
+ Container cw2-lab-node-a-1 Creating 
+ Container cw2-lab-node-c-1 Created 
+ Container cw2-lab-node-a-1 Created 
+ Container cw2-lab-node-b-1 Created 
+ Container cw2-lab-node-c-1 Starting 
+ Container cw2-lab-node-a-1 Starting 
+ Container cw2-lab-node-b-1 Starting 
+ Container cw2-lab-node-c-1 Started 
+ Container cw2-lab-node-a-1 Started 
+ Container cw2-lab-node-b-1 Started 
+[exit 0]
+
+$ docker compose ps --format table {{.Service}}\t{{.State}}\t{{.Status}}\t{{.Ports}}
+SERVICE   STATE     STATUS                   PORTS
+node-a    running   Up 6 seconds (healthy)   127.0.0.1:8081->8080/tcp
+node-b    running   Up 6 seconds (healthy)   127.0.0.1:8082->8080/tcp
+node-c    running   Up 7 seconds (healthy)   127.0.0.1:8083->8080/tcp
+[exit 0]
+
+$ curl http://127.0.0.1:8081/healthz
+{"node_id":"node-a","status":"ok"}
+
+[HTTP 200]
+
+$ curl http://127.0.0.1:8082/healthz
+{"node_id":"node-b","status":"ok"}
+
+[HTTP 200]
+
+$ curl http://127.0.0.1:8083/healthz
+{"node_id":"node-c","status":"ok"}
+
+[HTTP 200]
+
+$ curl -X PUT -H 'X-Content-SHA256: 9a55236f8c17138aa6d1d664f36f814b85d485251d71781abbf4221f91ca3832' --data-binary @w8.txt http://127.0.0.1:8081/v1/files/week08.txt
+{"event":{"delivered":4,"dropped":0,"id":"node-a-1","kind":"file.added"},"file":{"name":"week08.txt","size":22,"sha256":"9a55236f8c17138aa6d1d664f36f814b85d485251d71781abbf4221f91ca3832","modified_unix":0}}
+
+[HTTP 201]
+
+# node-a lists node-b's files over gRPC inside the Compose network:
+$ curl http://127.0.0.1:8081/v1/remote-files?peer_id=node-b
+{"node_id":"node-b","files":[]}
+
+[HTTP 200]
+
+# Each node has its own volume (B does not see A's file):
+$ curl http://127.0.0.1:8082/v1/files
+[]
+
+[HTTP 200]
+
+# Restart node-a: Recover runs at startup, so the committed file is listed again (re-hashed)
+$ docker compose restart node-a
+ Container cw2-lab-node-a-1 Restarting 
+ Container cw2-lab-node-a-1 Started 
+[exit 0]
+
+$ curl http://127.0.0.1:8081/v1/files
+[{"name":"week08.txt","size":22,"sha256":"9a55236f8c17138aa6d1d664f36f814b85d485251d71781abbf4221f91ca3832","modified_unix":0}]
+
+[HTTP 200]
+
+$ docker compose down -v
+ Container cw2-lab-node-a-1 Stopping 
+ Container cw2-lab-node-c-1 Stopping 
+ Container cw2-lab-node-b-1 Stopping 
+ Container cw2-lab-node-a-1 Stopped 
+ Container cw2-lab-node-a-1 Removing 
+ Container cw2-lab-node-a-1 Removed 
+ Container cw2-lab-node-c-1 Stopped 
+ Container cw2-lab-node-c-1 Removing 
+ Container cw2-lab-node-c-1 Removed 
+ Container cw2-lab-node-b-1 Stopped 
+ Container cw2-lab-node-b-1 Removing 
+ Container cw2-lab-node-b-1 Removed 
+ Network cw2-lab_peers Removing 
+ Volume cw2-lab_data-a Removing 
+ Volume cw2-lab_data-c Removing 
+ Volume cw2-lab_data-b Removing 
+ Volume cw2-lab_data-c Removed 
+ Volume cw2-lab_data-a Removed 
+ Volume cw2-lab_data-b Removed 
+ Network cw2-lab_peers Removed 
+[exit 0]
+

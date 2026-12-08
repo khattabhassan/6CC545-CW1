@@ -1,0 +1,13 @@
+# Code generation for api/files/v1 using buf as the protobuf compiler.
+# Plugins are the pinned versions from DEPENDENCIES.md, installed into bin/tools
+# by scripts/generate-buf.ps1 / generate-buf.sh (bin/ is git-ignored).
+version: v2
+inputs:
+  - directory: api/files/v1
+plugins:
+  - local: protoc-gen-go
+    out: api/files/v1
+    opt: paths=source_relative
+  - local: protoc-gen-go-grpc
+    out: api/files/v1
+    opt: paths=source_relative

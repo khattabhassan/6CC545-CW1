@@ -1,0 +1,280 @@
+package config
+
+// External configuration contract: docs/configuration.md.
+//
+// Precedence (Week 8): an explicit command-line flag, then the environment
+// variable, then the documented default. Two validation modes:
+//
+//   - local (default): the CW1 policy. Every listen and peer address must be
+//     loopback. This stays the safe default for running on a laptop.
+//   - container (NODE_MODE=container): listen addresses may bind all
+//     interfaces (0.0.0.0:port) inside the container. Advertised addresses and
+//     peer seeds must name a lab service (single DNS label such as node-b) or
+//     loopback, never 0.0.0.0. DATA_DIR is required.
+//
+// An address in configuration is never authorisation to contact a host. Peers
+// are authenticated by certificate from Week 9.
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	ModeLocal     = "local"
+	ModeContainer = "container"
+)
+
+// Config is process-local. Ports must differ between simultaneously running nodes.
+type Config struct {
+	ID      string
+	HTTP    string
+	TCP     string
+	UDP     string
+	GRPC    string
+	Seed    string
+	Timeout time.Duration
+	// Week 6: TCP addresses of peers that receive this node's file.added events.
+	EventPeers []string
+	// Week 7: storage. DataDir is owned by exactly one node process.
+	DataDir      string
+	MaxFileBytes int64
+	ImportDir    string
+	// Week 8: deployment.
+	Mode          string
+	HTTPAdvertise string   // URL other nodes and clients use, e.g. http://node-a:8080
+	GRPCAdvertise string   // host:port other nodes dial, e.g. node-a:9090
+	PeerSeeds     []string // initial candidate peer gRPC endpoints, e.g. node-b:9090
+}
+
+// DefaultMaxFileBytes bounds one stored file (8 MiB).
+const DefaultMaxFileBytes = 8 << 20
+
+// envNames maps each flag to its environment variable (docs/configuration.md).
+var envNames = map[string]string{
+	"id": "NODE_ID", "http": "HTTP_ADDR", "tcp": "TCP_ADDR", "udp": "UDP_ADDR", "grpc": "GRPC_ADDR",
+	"timeout": "NODE_TIMEOUT", "event-peers": "EVENT_PEERS", "data-dir": "DATA_DIR",
+	"max-file-bytes": "MAX_FILE_BYTES", "import-dir": "IMPORT_DIR", "mode": "NODE_MODE",
+	"http-advertise": "HTTP_ADVERTISE", "grpc-advertise": "GRPC_ADVERTISE", "peer-seeds": "PEER_SEEDS",
+}
+
+// Parse reads flags and the process environment.
+func Parse(args []string, out io.Writer) (Config, error) {
+	return ParseEnv(args, out, os.LookupEnv)
+}
+
+// ParseEnv is Parse with an injectable environment, for tests.
+func ParseEnv(args []string, out io.Writer, lookup func(string) (string, bool)) (Config, error) {
+	var c Config
+	f := flag.NewFlagSet("node", flag.ContinueOnError)
+	f.SetOutput(out)
+	f.StringVar(&c.ID, "id", "node-a", "unique node ID [NODE_ID]")
+	f.StringVar(&c.HTTP, "http", "127.0.0.1:8081", "HTTP listen address [HTTP_ADDR]")
+	f.StringVar(&c.TCP, "tcp", "", "Week 4: TCP address; empty disables [TCP_ADDR]")
+	f.StringVar(&c.UDP, "udp", "", "Week 4: UDP address; empty disables [UDP_ADDR]")
+	f.StringVar(&c.GRPC, "grpc", "", "Week 5: gRPC address; empty disables [GRPC_ADDR]")
+	f.StringVar(&c.Seed, "seed", "", "Week 3 metadata-only seed; replaced in Week 7 by -import-dir")
+	f.DurationVar(&c.Timeout, "timeout", 2*time.Second, "network operation timeout [NODE_TIMEOUT]")
+	eventPeers := f.String("event-peers", "", "Week 6: comma-separated peer TCP addresses for event notifications [EVENT_PEERS]")
+	f.StringVar(&c.DataDir, "data-dir", "", "Week 7: node-owned data directory; empty = ephemeral temp dir (local mode only) [DATA_DIR]")
+	f.Int64Var(&c.MaxFileBytes, "max-file-bytes", DefaultMaxFileBytes, "Week 7: maximum size of one stored file [MAX_FILE_BYTES]")
+	f.StringVar(&c.ImportDir, "import-dir", "", "Week 7: import regular files from this directory at startup [IMPORT_DIR]")
+	f.StringVar(&c.Mode, "mode", ModeLocal, "Week 8: local or container [NODE_MODE]")
+	f.StringVar(&c.HTTPAdvertise, "http-advertise", "", "Week 8: advertised HTTP URL, e.g. http://node-a:8080 [HTTP_ADVERTISE]")
+	f.StringVar(&c.GRPCAdvertise, "grpc-advertise", "", "Week 8: advertised gRPC host:port, e.g. node-a:9090 [GRPC_ADVERTISE]")
+	seeds := f.String("peer-seeds", "", "Week 8: comma-separated candidate peer endpoints [PEER_SEEDS]")
+	if err := f.Parse(args); err != nil {
+		return c, err
+	}
+	if len(f.Args()) != 0 {
+		return c, fmt.Errorf("unexpected arguments: %v", f.Args())
+	}
+	explicit := map[string]bool{}
+	f.Visit(func(fl *flag.Flag) { explicit[fl.Name] = true })
+	for name, env := range envNames {
+		if explicit[name] {
+			continue // an explicit flag wins over the environment
+		}
+		if v, ok := lookup(env); ok && v != "" {
+			if err := f.Set(name, v); err != nil {
+				return c, fmt.Errorf("environment %s: %w", env, err)
+			}
+		}
+	}
+	c.EventPeers = SplitList(*eventPeers)
+	c.PeerSeeds = SplitList(*seeds)
+	return c, c.Validate()
+}
+
+// ValidID and ValidAddress are small supplied helpers, also reused by later models.
+var idPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+
+func ValidID(s string) bool { return idPattern.MatchString(s) }
+
+func splitPort(s string) (string, bool) {
+	h, p, e := net.SplitHostPort(s)
+	if e != nil || h == "" {
+		return "", false
+	}
+	n, e := strconv.Atoi(p)
+	return h, e == nil && n >= 1 && n <= 65535
+}
+
+func isLoopback(h string) bool {
+	return h == "localhost" || (net.ParseIP(h) != nil && net.ParseIP(h).IsLoopback())
+}
+
+// ValidAddress is the CW1 local policy: loopback host:port only.
+func ValidAddress(s string) bool {
+	h, ok := splitPort(s)
+	// Restrict this teaching scaffold to loopback. This is not authentication.
+	return ok && isLoopback(h)
+}
+
+// servicePattern is a single lower-case DNS label (a Compose service name).
+var servicePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+
+// ValidPeerAddress accepts loopback or a lab service name (e.g. node-b:9090).
+// It rejects other IP addresses, multi-label names and 0.0.0.0. Syntax only:
+// it never authorises contacting a host.
+func ValidPeerAddress(s string) bool {
+	h, ok := splitPort(s)
+	return ok && (isLoopback(h) || (net.ParseIP(h) == nil && servicePattern.MatchString(h)))
+}
+
+// ValidListenAddress (container mode) accepts an explicit IP, including the
+// unspecified address 0.0.0.0 or [::], or a loopback name.
+func ValidListenAddress(s string) bool {
+	h, ok := splitPort(s)
+	return ok && (net.ParseIP(h) != nil || h == "localhost")
+}
+
+func (c Config) mode() string {
+	if c.Mode == "" {
+		return ModeLocal
+	}
+	return c.Mode
+}
+
+func (c Config) Validate() error {
+	if !ValidID(c.ID) {
+		return fmt.Errorf("invalid id %q: use 1-32 letters, digits, '_' or '-'", c.ID)
+	}
+	mode := c.mode()
+	if mode != ModeLocal && mode != ModeContainer {
+		return fmt.Errorf("invalid mode %q: use %s or %s", c.Mode, ModeLocal, ModeContainer)
+	}
+	listenOK, listenHint := ValidAddress, "a loopback host:port such as 127.0.0.1:8081"
+	peerOK, peerHint := ValidAddress, "a loopback host:port"
+	if mode == ModeContainer {
+		listenOK, listenHint = ValidListenAddress, "an IP host:port such as 0.0.0.0:8080"
+		peerOK, peerHint = ValidPeerAddress, "a service host:port such as node-b:9090"
+	}
+	if !listenOK(c.HTTP) {
+		return fmt.Errorf("invalid http address %q: need %s", c.HTTP, listenHint)
+	}
+	if c.Timeout <= 0 || c.Timeout > 30*time.Second {
+		return fmt.Errorf("invalid timeout %v: must be greater than 0 and at most 30s", c.Timeout)
+	}
+	optional := []struct{ name, value string }{
+		{"tcp", c.TCP}, {"udp", c.UDP}, {"grpc", c.GRPC},
+	}
+	for _, o := range optional {
+		if o.value != "" && !listenOK(o.value) {
+			return fmt.Errorf("invalid %s address %q: leave empty or use %s", o.name, o.value, listenHint)
+		}
+	}
+	if c.Seed != "" {
+		return fmt.Errorf("-seed (metadata without content) was replaced in Week 7 by -import-dir")
+	}
+	// 0 means "use DefaultMaxFileBytes" (see EffectiveMaxFileBytes).
+	if c.MaxFileBytes < 0 || c.MaxFileBytes > 1<<30 {
+		return fmt.Errorf("invalid max-file-bytes %d: 1..1073741824", c.MaxFileBytes)
+	}
+	if len(c.EventPeers) > 8 {
+		return fmt.Errorf("too many event peers: at most 8")
+	}
+	for _, p := range c.EventPeers {
+		if !peerOK(p) {
+			return fmt.Errorf("invalid event peer %q: use %s", p, peerHint)
+		}
+	}
+	if c.HTTPAdvertise != "" {
+		if err := validAdvertiseURL(c.HTTPAdvertise); err != nil {
+			return fmt.Errorf("invalid http-advertise %q: %v", c.HTTPAdvertise, err)
+		}
+	}
+	if c.GRPCAdvertise != "" && !ValidPeerAddress(c.GRPCAdvertise) {
+		return fmt.Errorf("invalid grpc-advertise %q: need a service or loopback host:port, never 0.0.0.0", c.GRPCAdvertise)
+	}
+	if len(c.PeerSeeds) > 16 {
+		return fmt.Errorf("too many peer seeds: at most 16")
+	}
+	for _, s := range c.PeerSeeds {
+		if err := ValidSeed(s); err != nil {
+			return fmt.Errorf("invalid peer seed %q: %v", s, err)
+		}
+	}
+	if mode == ModeContainer {
+		if c.DataDir == "" {
+			return fmt.Errorf("container mode requires DATA_DIR (a volume owned by this node)")
+		}
+		if c.GRPC != "" && c.GRPCAdvertise == "" {
+			return fmt.Errorf("container mode with gRPC requires GRPC_ADVERTISE (listen address %s is not reachable by peers)", c.GRPC)
+		}
+	}
+	return nil
+}
+
+func validAdvertiseURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return err
+	}
+	if (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("need http(s)://host:port")
+	}
+	if !ValidPeerAddress(u.Host) {
+		return fmt.Errorf("host must be a service name or loopback with a port, never 0.0.0.0")
+	}
+	return nil
+}
+
+// ValidSeed accepts a gRPC seed "host:port" (Week 8) or a peer HTTPS URL
+// "https://host:port" (Week 10 secure gossip). Seeds are only candidates.
+func ValidSeed(s string) error {
+	if strings.HasPrefix(s, "https://") {
+		return validAdvertiseURL(s)
+	}
+	if !ValidPeerAddress(s) {
+		return fmt.Errorf("need host:port (service name or loopback) or https://host:port")
+	}
+	return nil
+}
+
+// SplitList splits a comma-separated list, trimming spaces and dropping empties.
+func SplitList(s string) []string {
+	var out []string
+	for _, part := range strings.Split(s, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// EffectiveMaxFileBytes applies the default when MaxFileBytes is unset.
+func (c Config) EffectiveMaxFileBytes() int64 {
+	if c.MaxFileBytes == 0 {
+		return DefaultMaxFileBytes
+	}
+	return c.MaxFileBytes
+}

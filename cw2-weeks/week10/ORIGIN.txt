@@ -1,0 +1,2 @@
+Tag week10, commit d6e90d52fdc0bc605a305d75628b0c3c16b35720: the whole repository at that weekly checkpoint, without evidence/ (that is ../../evidence/week10/).
+No changes.

@@ -6,7 +6,9 @@ Repository: see `repository.txt` (it must be private, with teaching-team access)
 
 Final commit and tag: every result below was produced from code commit `6b28d366e1e62b0d103a65b4f5bc54e7b0e8e90e`.
 Tag `final-cw2` is the next commit: it adds only this matrix, `repository.txt`, the
-`evidence/` outputs and their READMEs, and the report's timing figure. It changes
+`evidence/` outputs and their READMEs, the report's timing figure, and the
+`cw2-weeks/` week snapshots (with one `.dockerignore` line keeping them out of the
+image build context). It changes
 no source, build or deployment file
 (`git diff --stat 6b28d366e1e62b0d103a65b4f5bc54e7b0e8e90e final-cw2`).
 

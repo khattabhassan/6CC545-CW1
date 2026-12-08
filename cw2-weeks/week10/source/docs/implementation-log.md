@@ -1,0 +1,339 @@
+# CW2 Implementation Log
+
+Student number: [STUDENT NUMBER]
+
+Repository and working branch: github.com/khattabhassan/6CC545-CW1, branch `main`
+
+CW1 baseline commit: `8db568f` (tag `final-cw1`, unchanged)
+
+The CW1 version of this file (an empty table) is kept in git history at `final-cw1`.
+
+**AI assistance (applies to every entry below):** the code, tests and documents
+from the CW1 repair onward were produced with Claude Code (Anthropic, model
+Claude Opus 5.5), working in my repository under my direction. I chose the order
+of work and the tools, and I must be able to explain every design below at the
+viva. Supplied teaching scaffolds are listed in `NOTICE_CW2.md`; files marked
+"Supplied scaffold" in their package comment come from the module team.
+[Student: add how you reviewed and checked the generated work.]
+
+---
+
+## Entry 1: CW1 feedback repair (single source tree)
+
+Date: 2026-12-07. Week and task: CW1 feedback, before Week 6.
+
+Starting commit: `8db568f` (`final-cw1`). Resulting commit: `35e6c7c`.
+
+Goal: one module where weeks 1-5 are merged cumulatively, gRPC compiles, and
+`go test ./...` passes from `source/`.
+
+Feedback received (CW1, 40/100): weeks 2-5 were separate starter snapshots;
+week03's peer API failed because DecodeOne was a TODO there; week05 did not
+compile (no generated bindings); no node could start in week02-05; evidence
+and docs were missing. Advice: "keep one source/ tree, merge each week into the
+last, and run the full suite before tagging."
+
+Files or components changed: merged `week02`..`week05` into `source/` one week
+per commit (`71216e7`, `ec6a141`, `f4e9d57`, `35e6c7c`); deleted the
+snapshot folders; kept their docs in `docs/cw1/`.
+
+Decision and reason: merge in week order, keeping the *completed* file from the
+week that owned it (for example Week 1 `config.go` and Week 2 `rest.go`, never a
+later week's TODO copy). After each step I ran `go build`, `go vet` and
+`go test ./...` so every commit is green.
+
+Problem encountered: `protoc` was not installed, and downloading the binary was
+blocked in my environment.
+
+Change made: I used `buf` v1.76.0 (a pure-Go protobuf compiler, installed
+through the Go module proxy) with the pinned plugins `protoc-gen-go` v1.36.6 and
+`protoc-gen-go-grpc` v1.5.1 (`buf.gen.yaml`, `scripts/generate-buf.*`). The
+generated `files.pb.go`, `files_grpc.pb.go` and `go.sum` are committed.
+
+Tests and results: `go test ./... -count=1` passes for all packages at
+`35e6c7c`, including the 7 `rpcfiles` tests, 4 of which failed in the CW1
+week05 snapshot.
+
+Remaining limitation: the race detector cannot run on this Windows machine (no C
+compiler); see the Week 6 evidence.
+
+## Entry 2: Week 6, local events
+
+Date: 2026-12-07. Week and task: Week 6, tasks 6.1-6.7.
+
+Starting commit: `35e6c7c`. Resulting commit: see `evidence/week06/README.md`.
+
+Goal: an in-process broadcast bus with bounded queues, two consumers of a real
+application event, and notification of a second node over the CW1 transport.
+
+Files or components changed: `internal/events/bus.go`, `bridge.go` (the
+TODOs), `bus_extra_test.go`; `internal/app/events.go` (hub: one bus, counter and
+logger consumers, forwarders, inbound dedupe); `internal/app/stage.go` (wiring,
+shutdown order); `internal/state/catalog.go` (`Add`);
+`internal/httpapi/peers.go` (`POST /v1/files` metadata registration);
+`internal/config/config.go` (`-event-peers`); `docs/api-and-protocols.md`.
+
+Decision and reason: sends and closes happen under one mutex, and the sends are
+non-blocking. This makes "send on closed channel" impossible without ever
+holding the lock while waiting for a consumer. A full queue drops the newest
+event and counts it, because the teaching policy forbids blocking the publisher;
+missed events are repaired later by reconciliation. Inbound peer notifications
+use a separate topic that no forwarder subscribes to, so a notification can
+never bounce between nodes.
+
+Ownership statement: the bus is constructed once in `app.Wire`, outside every
+request path, and passed by closure to the handlers. The hub owns all event
+goroutines and stops them after the listeners close.
+
+Tests and results: see `evidence/week06/`. The supplied acceptance tests pass;
+my tests cover fan-out vs work-sharing, a slow subscriber next to an active one,
+the cancel/close cases, publishing while subscribers join and leave, Forward
+retry-then-drop against a peer that never answers, and two real node processes.
+
+Remaining limitation: events are in memory only and at-most-once; the Week 6
+event is a *metadata* event (registering a record does not prove content
+exists); the TCP transport is plaintext (closed loopback lab only).
+
+Sources: Go memory model (https://go.dev/ref/mem); Go blog "Pipelines and
+cancellation".
+
+## Entry 3: Week 7, verified storage
+
+Date: 2026-12-07. Week and task: Week 7, tasks 7.1-7.7.
+
+Starting commit: tag `week06`. Resulting commit: see `evidence/week07/README.md`.
+
+Invariant written before implementation (Task 7.1): see
+`docs/api-and-protocols.md#storage-invariant-task-71` and the package comment
+of `internal/storage/store.go`.
+
+Goal: one authoritative store per node; uploads verified by exact size and
+SHA-256 before an atomic commit; `file.added` only after the commit; REST and
+gRPC listing the same committed data.
+
+Files or components changed: `internal/storage/store.go` (the TODOs:
+ValidateName, Put, Open, Snapshot, plus Recover), `store_extra_test.go`;
+`internal/httpapi/storage.go` (PUT/GET `/v1/files/{name}`, GET `/v1/files`);
+`internal/app/files.go` (store creation, gRPC catalogue adapter, `-import-dir`);
+`internal/app/stage.go` (wiring; the Week 6 metadata-only POST is removed);
+`internal/config/config.go` (`-data-dir`, `-max-file-bytes`, `-import-dir`;
+`-seed` now gives a clear error); run scripts updated.
+
+Decision and reason: one coarse RWMutex held only for the commit (rename plus
+map) and for copying a read. Streaming and hashing happen outside the lock.
+`Open` returns an in-memory copy, which keeps reads coherent and lets rename
+succeed on Windows, where an open handle can block replacement. The CW1
+catalogue (`state.Catalog`) is no longer used by the node: a second mutable list
+could disagree with the stored bytes.
+
+Problem encountered: the Week 6 integration tests failed with 405 after the
+change, because they used the removed metadata POST. Diagnosis: expected; Week 7
+moves `file.added` to the storage commit. Change made: the tests now upload real
+content and also check that a rejected upload publishes nothing.
+
+Tests and results: see `evidence/week07/`.
+
+Remaining limitation: the race detector is not available on this Windows
+machine (the run is repeated in Docker in Week 8). Atomic visibility is tested
+on Windows here and on Linux in the Week 8 containers. The mutex does not
+protect a directory shared by two processes.
+
+## Entry 4: Week 8, configuration and three-node deployment
+
+Date: 2026-12-07. Week and task: Week 8, tasks 8.1-8.7.
+
+Starting commit: tag `week07`. Resulting commit: see `evidence/week08/README.md`.
+
+Goal: the real `cmd/node` configured from the environment, running as three
+independent containers with separate volumes, recovering its catalogue after a
+restart and stopping within a bound.
+
+Files or components changed: `internal/config/config.go` (env mapping,
+precedence, local and container modes, advertise and seed validation),
+`config_env_test.go`; `internal/model/model.go` and
+`internal/rpcfiles/client.go` (accept lab service names, not just loopback);
+`internal/app/files.go` (`Store.Recover` before listeners);
+`internal/app/stage.go` (gRPC seeds into the registry); `cmd/node/main.go`
+(SIGTERM); `cmd/probe`, `cmd/deploycheck` (supplied); root `Dockerfile`,
+`compose.yaml`, `.env.example`, `.dockerignore`, `.gitignore`,
+`.gitattributes`; `docs/configuration.md`, `docs/deployment.md`.
+
+Decision and reason: I kept the CW1 loopback policy as the default (`local`)
+and added an explicit `container` mode instead of deleting validation. In
+container mode a listener may bind `0.0.0.0`, but anything that is *advertised*
+or *dialled* must be a single-label service name. A typo can therefore not make
+a node advertise `0.0.0.0` or dial an arbitrary internet host.
+
+Problem encountered: Docker Hub is blocked on my network, so
+`golang:1.27.3-bookworm` cannot be pulled. Change made: the Dockerfile defaults
+to the same official images through `public.ecr.aws/docker/library/...`
+(overridable in `.env`).
+
+Problem encountered: the race detector could not run on Windows (Weeks 6-7).
+Change made: `docker build --target test .` runs `go test -race ./...` in the
+Linux build image (cgo + gcc). Result in `evidence/week08`.
+
+Remaining limitation: the peer ID registered from a seed comes from the DNS name
+and is not authenticated (Week 9 adds certificates; Week 10 membership). Traffic
+is still plaintext on the bridge.
+
+Problem encountered (1): the first evidence run of the Linux `-race` targets
+failed, while every package passed on Windows:
+
+    --- FAIL: TestFailedReplacementKeepsOldVersionThroughRoute (1.03s)
+        events_integration_test.go:53: node node-a stopped with HTTP shutdown: context deadline exceeded
+
+There was no `DATA RACE` report. Diagnosis: `net/http`'s `Server.Shutdown`
+treats a connection that has been accepted but never carried a request
+(`StateNew`) as active for up to 5 s (Go issue 22682). The shared test client
+had dialled a spare keep-alive connection, and the test node's 1 s `Timeout`
+expired first. The node itself was correct: it force-closed the connection and
+reported the missed deadline, as `Run` is designed to. Change made: the test
+helper now calls `http.DefaultClient.CloseIdleConnections()` before stopping
+a node. I left the deadline check in `Run` unchanged, so a real stuck request
+is still reported. Check: `go test -race -count=15 ./internal/app` passes in
+`golang:1.27.3-bookworm`. The failing output is kept in
+`evidence/week08/before-fix/02-docker-test-targets*.txt`.
+
+Problem encountered (2): in the first live run, every
+`/v1/remote-files?peer_id=…` returned no reply after 4 s, the HTTP
+`WriteTimeout`. gRPC debug logging (`GRPC_GO_LOG_SEVERITY_LEVEL=info`) showed
+the channel never received a resolver update. grpc-go's default `dns`
+resolver also queries the TXT record `_grpc_config.node-b` and waits for it.
+Docker's embedded DNS forwards that query upstream, where it never answers.
+Week 6 TCP forwarding to the same names worked, because it uses a plain A
+lookup. Change made: `rpcfiles.Fetch` dials `passthrough:///host:port` with
+`WithDisableServiceConfig()`. Name resolution is then the ordinary OS/Docker
+lookup. Check: the rerun of `scripts/evidence/week08.sh` (files `03`-`05`).
+The failing run is in `evidence/week08/before-fix/04-*.txt`. A secondary bug
+followed: the failed call was not bounded by `NODE_TIMEOUT` (2 s) but by the
+HTTP write timeout. Closing the channel also waited about 2 s for the stuck
+resolver.
+
+## Entry 5: Week 9, secure transport, tokens and identity
+
+Date: 2026-12-07. Week and task: Week 9, tasks 9.1-9.9.
+
+Starting commit: tag `week08`. Resulting commit: see `evidence/week09/README.md`.
+
+Goal: no plaintext path to data in the secure deployment. Clients are
+authorised by JWT role. Peers are authenticated by mutual TLS, and their
+certificate identity is bound to what they claim.
+
+Files changed:
+* `internal/security` (TLS, JWT and identity; contract tests pass).
+* `cmd/devcert`, `cmd/devtoken` (supplied).
+* `internal/config/config.go` (nine settings, fail-closed validation).
+* `internal/app/secure.go`: `loadSecurity` (own-identity check),
+  `protectAPI`, `requirePeer`, `peerMux`, events over HTTPS.
+* `internal/app/app.go` (HTTPS listener and policy).
+* `internal/app/stage.go` (gRPC `grpc.Creds` + interceptor, peer listener,
+  https seeds).
+* `internal/rpcfiles/{client,identity,service}.go`: `FetchSecure`,
+  `RequirePeerIdentity`, `BindRequester`.
+* `internal/httpapi/remote.go`: injectable fetch.
+* `compose.secure.yaml`, `docs/threat-model.md`, plus the docs above.
+* `go.mod`: `github.com/golang-jwt/jwt/v5 v5.3.1`, then `go mod tidy` and
+  `go mod verify`.
+
+Decisions and reasons:
+* Unknown API routes are protected too: `protectAPI` wraps the whole mux, and
+  only `/healthz` is exempt. A route added later cannot be public by accident.
+* Hostname verification alone does not identify a peer. `devcert` puts
+  `localhost` in every certificate, so after the handshake the client also
+  compares the server's URI identity with the peer it meant to call. A
+  registry entry pointing at the wrong node is rejected (tested with
+  `node-x`).
+* In secure mode the plaintext CW1 TCP/UDP transports are refused at
+  configuration time, not merely left unused. Week 6 notifications move to
+  `POST /v1/peer/events` on the mTLS listener. The event origin must equal
+  the sender's certificate identity, so a node cannot inject another node's
+  events.
+* A node verifies its own certificate at startup: it must chain to `CA_FILE`
+  and carry identity `NODE_ID`. A wrongly mounted certificate is a startup
+  error, not a stream of handshake failures later.
+
+Problems encountered:
+* Windows `curl` (Schannel) refused the lab certificate with "revocation
+  status is unknown". The lab CA has no CRL or OCSP. The evidence uses
+  `--ssl-no-revoke`, which skips only the revocation lookup; chain and
+  hostname verification against `--cacert` remain. This is listed as residual
+  risk R2. I did not use `-k`.
+
+Tests: `TestSecureStartupFailsClosed`, `TestSecureAPIRolesAndTLS`,
+`TestSecureTwoNodesEventsAndRemoteFiles`, `TestPeerListenerRequiresMutualTLS`,
+`TestSecureGRPCBindsRequesterToCertificate`, `TestSecurityModeFailsClosed`.
+They also pass under `-race` in the Linux image.
+
+Remaining limitations: see `docs/threat-model.md` R1-R6. The most important
+one is that HS256 shares one key with every verifier.
+
+## Entry 6: Week 10, membership and verified synchronisation
+
+Date: 2026-12-07. Week and task: Week 10, tasks 10.1-10.8.
+
+Starting commit: tag `week09`. Resulting commit: see `evidence/week10/README.md`.
+
+Goal: three nodes that find each other through authenticated gossip from a
+single seed each, and converge on the same bytes and the same deterministic
+conflict decision. No node is a permanent coordinator.
+
+Files changed:
+* `internal/membership`, `internal/syncstate`, `internal/transfer` (contract
+  tests pass).
+* New `internal/app` files:
+  * `nodestate.go`: durable incarnation and watermarks, fail closed;
+  * `versions.go`: versioned catalogue, per-name cancellable locks, startup
+    repair, `versionedStore`;
+  * `gossip.go`: announce route and loop, candidates, expiry;
+  * `sync.go`: reconciler with identity-pinned clients, worker bound, backoff;
+  * `week10.go`: lifecycle.
+* Changes to `stage.go`, `secure.go` (allow-list, peer routes), `events.go`
+  (notice signal, `file.synced` consumer), `files.go` and `config.go` (five
+  settings).
+* `compose.secure.yaml`: seed ring and allow-list.
+
+Decisions and reasons:
+* Metadata exchange uses a new mTLS route, `GET /v1/peer/catalog`, instead of
+  extending the CW1 protobuf. The versions belong to Week 10. Changing
+  `ListFiles` would have meant regenerating CW1 bindings and changing their
+  regression tests.
+* The per-name lock is a 1-slot channel rather than a `sync.Mutex`, so a
+  waiter can give up when its deadline passes. Holding it through
+  `transfer.Fetch` is simple and correct: a stale proposal is discarded before
+  any bytes change. The cost is that same-name requests wait (bounded by
+  4 x `NODE_TIMEOUT`).
+* Sync clients are pinned to the member's certificate identity with
+  `tls.Config.VerifyConnection`. Hostname verification alone would accept any
+  node's certificate for `localhost` in local runs.
+* The watermark file is written on every accepted announcement. This is about
+  four small fsynced writes per second in the lab, accepted in exchange for
+  replay protection that survives a crash.
+
+Problems encountered:
+* My first race test failed, and the test was wrong, not the code. A local
+  write v1 by `node-a` correctly *loses* to a remote v1 by `node-b`: the
+  writer tie-break makes the larger ID win. In the real flow the remote
+  version is observed when planned, so the local write becomes v2. The test
+  now models that. This confirmed that `NextVersion` must use the highest
+  *observed* version, not only the current local one.
+* A stray Windows-1252 byte (an ellipsis) in entry 4 of this log made it
+  invalid UTF-8. I replaced it with `...`.
+
+Tests:
+* `TestThreeNodesMembershipTransferAndConflict`
+* `TestAnnounceReplayIdentityAndRestart`
+* `TestDurableStateFailsClosed`
+* `TestSyncRejectsCorruptTransferAndKeepsOldVersion`
+* `TestSyncQuarantinesEquivocation`
+* `TestSyncRacesLocalWriteAndReverseOrder`
+* `TestSyncCancelDuringTransferKeepsCommittedFile`
+
+`go test -race -count=5` passes in the Linux image.
+
+Remaining limitations:
+* There are no deletions or tombstones.
+* The losing concurrent write is discarded, not kept.
+* An enrolled but dishonest node can win every conflict by advertising a
+  high version.
+* Detection is time-based (TTL), not a failure-detector guarantee.

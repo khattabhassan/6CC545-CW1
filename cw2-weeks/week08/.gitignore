@@ -1,0 +1,6 @@
+# Root ignore rules (deployment/GITIGNORE_APPEND.txt from the Week 8 pack).
+/secrets/
+/.env
+/source/bin/
+/source/*.exe
+**/*.key
